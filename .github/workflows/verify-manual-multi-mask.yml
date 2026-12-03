@@ -5,6 +5,7 @@ on:
       - Spine-Mask-Tool/app.js
       - Spine-Mask-Tool/core.js
       - Spine-Mask-Tool/tests/mask-executor.test.mjs
+      - Spine-Mask-Tool/tests/mask-selection.test.mjs
       - Spine-Mask-Tool/index.html
       - .github/workflows/verify-manual-multi-mask.yml
       - Spine-Mask-Tool/tools/manual-multi-browser-e2e.mjs
@@ -15,6 +16,8 @@ on:
     paths:
       - Spine-Mask-Tool/app.js
       - Spine-Mask-Tool/core.js
+      - Spine-Mask-Tool/tests/mask-executor.test.mjs
+      - Spine-Mask-Tool/tests/mask-selection.test.mjs
       - Spine-Mask-Tool/index.html
       - Spine-Mask-Tool/tools/manual-multi-browser-e2e.mjs
       - .github/workflows/verify-manual-multi-mask.yml
@@ -81,6 +84,8 @@ jobs:
         run: node --input-type=module --check < Spine-Mask-Tool/app.js
       - name: Verify mask executor and safe single-region auto-selection
         run: node --test Spine-Mask-Tool/tests/mask-executor.test.mjs
+      - name: Verify single-region selection contract
+        run: node --test Spine-Mask-Tool/tests/mask-selection.test.mjs
       - name: Verify native Editor commit failures reach the user
         run: node Spine-Mask-Tool/tools/test-bridge-save-result.mjs
       - name: Verify one shared clipping attachment for selected slots
