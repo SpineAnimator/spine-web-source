@@ -20,6 +20,7 @@ on:
       - Spine-Mask-Tool/tests/mask-selection.test.mjs
       - Spine-Mask-Tool/index.html
       - Spine-Mask-Tool/tools/manual-multi-browser-e2e.mjs
+      - Spine-Mask-Tool/tests/ui.e2e.mjs
       - .github/workflows/verify-manual-multi-mask.yml
   workflow_dispatch:
 permissions:
@@ -51,6 +52,10 @@ jobs:
             sleep 1
           done
           SPINE_MASK_TEST_URL=http://127.0.0.1:8765/Spine-Mask-Tool/ node Spine-Mask-Tool/tools/manual-multi-browser-e2e.mjs
+      - name: Verify one-button Make Mask and explicit Bridge file-picker fallback
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/mask-ui/node_modules/playwright/index.mjs
+        run: node Spine-Mask-Tool/tests/ui.e2e.mjs
 
   live-public-site-multi-object-ui:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
