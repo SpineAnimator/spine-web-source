@@ -35,4 +35,6 @@ test("simple mode exposes the file-picker fallback when Native Messaging is unav
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   assert.match(app, /const bridgeUnavailable\s*=\s*\/bridge unavailable\|bridge not connected\|outdated\|update required\|missing bridge capability\/i\.test\(message\)/);
   assert.match(app, /quick-choose-project["']\)\.hidden\s*=\s*!\(message\.includes\(["']no unambiguous open Spine project["']\)\s*\|\|\s*bridgeUnavailable\)/);
+  assert.match(app, /else if\s*\(!bridgeInstalled\s*&&\s*!auto\s*&&\s*simpleBridgeRequested[\s\S]*?quickPickerArmed\s*=\s*true;[\s\S]*?\$\("project-files"\)\.click\(\)/);
+  assert.match(app, /if\s*\(!state\.source\s*&&\s*!state\.json\s*&&\s*!state\.binary\s*&&\s*!quickPickerArmed\)/);
 });
