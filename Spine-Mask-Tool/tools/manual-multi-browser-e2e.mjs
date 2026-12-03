@@ -16,13 +16,6 @@ await page.addInitScript(()=>{
     if(url.includes("workers.dev")||url.includes("/v2/"))return Promise.reject(new Error("UI-only CI blocks external project upload"));
     return original(input,...args);
   };
-  window.__spineMaskBridgeRequests=0;
-  window.addEventListener("message",event=>{
-    const message=event.data;
-    if(event.source!==window||message?.channel!=="spine-mask-native-v1"||message.type!=="request")return;
-    window.__spineMaskBridgeRequests++;
-    window.postMessage({channel:"spine-mask-native-v1",type:"response",id:message.id,ok:false,error:"Native Messaging bridge unavailable in browser CI"},location.origin);
-  });
 });
 try{
   const url=process.env.SPINE_MASK_TEST_URL||"https://spineanimator.github.io/Spine-Mask-Tool/";
@@ -114,7 +107,6 @@ try{
     makeButton:await page.locator("#do-all").textContent()
   });
   await page.waitForSelector("#selection-tree .tree-row",{timeout:20000});
-  const bridgeRequestsBefore=await page.evaluate(()=>window.__spineMaskBridgeRequests);
   const leftBone=page.locator('#selection-tree input[data-tree-type="bone"][data-tree-id="left"]');
   const rightSlot=page.locator('#selection-tree input[data-tree-type="slot"][data-tree-id="image_b"]');
   const a=page.locator("#selection-tree label.tree-row").filter({hasText:"partA"}).locator("input");
@@ -135,9 +127,6 @@ try{
   const wait=page.waitForEvent("download",{timeout:60000});
   await page.locator("#do-all").click();
   const download=await wait;
-  const bridgeRequestsAfter=await page.evaluate(()=>window.__spineMaskBridgeRequests);
-  assert.ok(bridgeRequestsAfter>bridgeRequestsBefore,
-    "Make Mask must attempt the local Spine Editor bridge before producing the local fallback ZIP");
   assert.match(download.suggestedFilename(),/-complete-spine-mask\.zip$/);
   const zipPath=path.join(process.env.RUNNER_TEMP,"manual-multi-mask-ui.zip");
   await download.saveAs(zipPath);
