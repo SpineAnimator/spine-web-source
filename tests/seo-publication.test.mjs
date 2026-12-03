@@ -22,7 +22,7 @@ test("Spine Mask Tool has its own canonical and social metadata", async () => {
   assert.match(html, /"@type":\s*"WebApplication"/);
 });
 
-test("robots.txt and sitemap.xml publish only the two canonical site routes", async () => {
+test("robots.txt and sitemap.xml publish all three canonical public routes", async () => {
   const robots = await read("robots.txt");
   const sitemap = await read("sitemap.xml");
   assert.match(robots, /^User-agent:\s*\*$/m);
@@ -30,5 +30,6 @@ test("robots.txt and sitemap.xml publish only the two canonical site routes", as
   assert.match(robots, /^Sitemap:\s*https:\/\/spineanimator\.github\.io\/sitemap\.xml$/m);
   assert.match(sitemap, /https:\/\/spineanimator\.github\.io\//);
   assert.match(sitemap, /https:\/\/spineanimator\.github\.io\/Spine-Mask-Tool\//);
-  assert.equal((sitemap.match(/<loc>/g) || []).length, 2);
+  assert.match(sitemap, /https:\/\/spineanimator\.github\.io\/spine-scripts\//);
+  assert.equal((sitemap.match(/<loc>/g) || []).length, 3);
 });
