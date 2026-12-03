@@ -567,7 +567,7 @@ async function doEverything() {
            Date.now() - bridgeWaitStarted < 215000) {
       await new Promise(resolve => setTimeout(resolve, 100));
     }
-    if (!state.source && !state.json && !state.binary) {
+    if (!state.source && !state.json && !state.binary && !quickPickerArmed) {
       quickPickerArmed = true;
       $("project-files").click();
       return;
@@ -1161,11 +1161,16 @@ async function connectEditor(auto=false,choose=false){
     else bridgeStatus("Chrome Native Messaging bridge not connected. Upload files normally.");
   }finally{
     connectEditor.busy=false;
-    if(connectEditor.manualQueued){
-      connectEditor.manualQueued=false;
-      const queuedChoice=!!connectEditor.chooseQueued;
-      connectEditor.chooseQueued=false;
+    const queuedManual=!!connectEditor.manualQueued;
+    const queuedChoice=!!connectEditor.chooseQueued;
+    connectEditor.manualQueued=false;
+    connectEditor.chooseQueued=false;
+    if(bridgeInstalled && queuedManual){
       void connectEditor(false,queuedChoice);
+    }else if(!bridgeInstalled && !auto && simpleBridgeRequested &&
+      !state.source && !state.json && !state.binary && !quickPickerArmed){
+      quickPickerArmed=true;
+      $("project-files").click();
     }
   }
 }
