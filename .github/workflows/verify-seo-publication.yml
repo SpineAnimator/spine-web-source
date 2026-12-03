@@ -1,0 +1,21 @@
+name: Verify SEO publication metadata
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  seo-metadata:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate canonical metadata, robots and sitemap
+        run: node --test tests/seo-publication.test.mjs
