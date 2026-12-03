@@ -1014,7 +1014,8 @@ function bridgeStatus(message,error=false){
     const quick=$("quick-bridge-status");
     quick.textContent=message;quick.hidden=false;
     quick.dataset.error=error?"yes":"no";
-    $("quick-choose-project").hidden=!message.includes("no unambiguous open Spine project");
+    const bridgeUnavailable = /bridge unavailable|bridge not connected|outdated|update required|missing bridge capability/i.test(message);
+    $("quick-choose-project").hidden = !(message.includes("no unambiguous open Spine project") || bridgeUnavailable);
     reflectBridgeInstall();
   }
 }
