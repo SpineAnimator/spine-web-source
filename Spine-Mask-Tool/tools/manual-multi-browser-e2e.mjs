@@ -99,14 +99,7 @@ try{
       image_b:{partB:{type:"region",path:"part-b",width:48,height:48}},
       hotspot:{hotspot:{type:"region",path:"hotspot",width:8,height:8}}
     }}],animations:{idle:{bones:{left:{rotate:[{time:0,angle:0},{time:1,angle:25}]},right:{rotate:[{time:0,angle:0},{time:1,angle:-25}]}}}}};
-  const bridgeRequestsBefore=await page.evaluate(()=>window.__spineMaskBridgeRequests);
-  const picker=page.waitForEvent("filechooser",{timeout:15000});
-  await page.locator("#do-all").click();
-  const dialog=await picker;
-  const bridgeRequestsAfter=await page.evaluate(()=>window.__spineMaskBridgeRequests);
-  assert.ok(bridgeRequestsAfter>bridgeRequestsBefore,
-    "Make Mask must attempt the local Spine Editor bridge before opening the file picker");
-  await dialog.setFiles([
+  await page.locator("#project-files").setInputFiles([
     {name:"scene.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(scene))},
     {name:"part-a.png",mimeType:"image/png",buffer:texture},
     {name:"part-b.png",mimeType:"image/png",buffer:texture},
@@ -121,6 +114,7 @@ try{
     makeButton:await page.locator("#do-all").textContent()
   });
   await page.waitForSelector("#selection-tree .tree-row",{timeout:20000});
+  const bridgeRequestsBefore=await page.evaluate(()=>window.__spineMaskBridgeRequests);
   const leftBone=page.locator('#selection-tree input[data-tree-type="bone"][data-tree-id="left"]');
   const rightSlot=page.locator('#selection-tree input[data-tree-type="slot"][data-tree-id="image_b"]');
   const a=page.locator("#selection-tree label.tree-row").filter({hasText:"partA"}).locator("input");
@@ -141,6 +135,9 @@ try{
   const wait=page.waitForEvent("download",{timeout:60000});
   await page.locator("#do-all").click();
   const download=await wait;
+  const bridgeRequestsAfter=await page.evaluate(()=>window.__spineMaskBridgeRequests);
+  assert.ok(bridgeRequestsAfter>bridgeRequestsBefore,
+    "Make Mask must attempt the local Spine Editor bridge before producing the local fallback ZIP");
   assert.match(download.suggestedFilename(),/-complete-spine-mask\.zip$/);
   const zipPath=path.join(process.env.RUNNER_TEMP,"manual-multi-mask-ui.zip");
   await download.saveAs(zipPath);
