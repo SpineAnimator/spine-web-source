@@ -30,3 +30,9 @@ test("the Make Mask UI wires the safe default and explains empty selection", () 
   assert.match(app, /if\s*\(automaticIndex\s*>=\s*0\)[\s\S]*?syncTreeChecks\(\);\s*updateMakeButton\(\)/);
   assert.match(app, /if\s*\(state\.json\s*&&\s*!state\.selectedChoiceIndexes\.size\)[\s\S]*?Select an object/);
 });
+
+test("simple mode exposes the file-picker fallback when Native Messaging is unavailable", async () => {
+  const app = await readFile(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(app, /const bridgeUnavailable\s*=\s*\/bridge unavailable\|bridge not connected\|outdated\|update required\|missing bridge capability\/i\.test\(message\)/);
+  assert.match(app, /quick-choose-project["']\)\.hidden\s*=\s*!\(message\.includes\(["']no unambiguous open Spine project["']\)\s*\|\|\s*bridgeUnavailable\)/);
+});
