@@ -537,7 +537,7 @@ filesInput.addEventListener("change", e => {
   const selected=Array.from(e.target.files||[]);
   void importProjectFiles(selected,selected.some(file=>/\.(zip|spine|skel|json)$/i.test(file.name)));
 });
-$("open-project").addEventListener("click",()=> $("project-files").click());
+$("open-project").addEventListener("click",()=> { quickPickerArmed = false; $("project-files").click(); });
 $("open-folder").addEventListener("click",()=> $("project-folder").click());
 $("open-editor").addEventListener("click",()=> void connectEditor(false));
 $("project-files").addEventListener("change", async e => {
@@ -575,7 +575,6 @@ async function doEverything() {
     if (!state.source && !state.json && !state.binary) {
       // Preserve the browser's user-activation requirement: show an explicit
       // button instead of opening a hidden file input after an awaited bridge call.
-      quickPickerArmed = true;
       quickFileFallbackAvailable = true;
       const choose = $("quick-choose-project");
       choose.hidden = false;
