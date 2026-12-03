@@ -82,6 +82,7 @@ jobs:
           node-version: '22'
       - name: Parse browser application module
         run: node --input-type=module --check < Spine-Mask-Tool/app.js
+      # Multi-object E2E loads the project through #project-files before Make Mask.
       - name: Verify mask executor and safe single-region auto-selection
         run: node --test Spine-Mask-Tool/tests/mask-executor.test.mjs
       - name: Verify single-region selection contract
