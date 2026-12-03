@@ -1,4 +1,4 @@
-name: Verify SEO publication metadata
+name: Verify SEO publication and Spine Mask selection
 
 on:
   pull_request:
@@ -19,3 +19,5 @@ jobs:
           node-version: 22
       - name: Validate canonical metadata, robots and sitemap
         run: node --test tests/seo-publication.test.mjs
+      - name: Validate unambiguous Spine region auto-selection
+        run: node --test Spine-Mask-Tool/tests/mask-selection.test.mjs
