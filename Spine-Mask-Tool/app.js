@@ -1,4 +1,4 @@
-import { imageMask, availableRegions, getUnambiguousRegionIndex, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, maskVertices } from "./core.js?v=single-region-autoselect-20261203";
+import { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, maskVertices, getUnambiguousRegionIndex } from "./core.js?v=single-region-autoselect-20261203";
 import { submitSpineProject, pollSpineResult } from "./linux-api.js?v=20261119";
 
 const $ = id => document.getElementById(id);
