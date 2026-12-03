@@ -120,6 +120,9 @@ try{
     status:await page.locator("#status").textContent(),
     makeButton:await page.locator("#do-all").textContent()
   });
+  await page.locator("#agent-toggle").click();
+  assert.equal(await page.locator("#agent-toggle").textContent(),"Simple",
+    "multi-object selection must be tested in the explicit advanced/agent surface");
   await page.waitForSelector("#selection-tree .tree-row",{timeout:20000});
   const leftBone=page.locator('#selection-tree input[data-tree-type="bone"][data-tree-id="left"]');
   const rightSlot=page.locator('#selection-tree input[data-tree-type="slot"][data-tree-id="image_b"]');
