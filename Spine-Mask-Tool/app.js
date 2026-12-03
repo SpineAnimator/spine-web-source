@@ -561,6 +561,7 @@ $("generate").addEventListener("click", generate);
 async function doEverything() {
   if (quickBusy) return;
   if (!state.source && !state.json && !state.binary) {
+    quickPickerArmed = false;
     // Prefer the already-open local Spine Editor project. The file picker is
     // only a fallback when Native Messaging is unavailable or no project is open.
     simpleBridgeRequested = true;
