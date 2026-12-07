@@ -65,6 +65,11 @@ jobs:
           printf '%s  %s\n' "$BUNDLE_SHA" "bundle.js" > vendor/ag-psd-14.5.2/bundle.js.sha256
           cp evidence/ag-psd-14.5.2.tgz.sha256 vendor/ag-psd-14.5.2/source-tarball.sha256
           node -e "const fs=require('fs'); const b=fs.readFileSync('vendor/ag-psd-14.5.2/bundle.js'); if(b.length<500000) process.exit(1); console.log('bundle bytes='+b.length)"
+          node - <<'NODE'
+          const api=require('./vendor/ag-psd-14.5.2/bundle.js');
+          if(typeof api.readPsd!=='function') throw new Error('Local bundle does not export readPsd');
+          console.log('local bundle readPsd='+typeof api.readPsd);
+          NODE
       - name: Commit versioned local bundle to isolated branch
         shell: bash
         env:
