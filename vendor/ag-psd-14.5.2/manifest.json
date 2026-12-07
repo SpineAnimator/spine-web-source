@@ -1,0 +1,9 @@
+{
+  "package": "ag-psd",
+  "version": "14.5.2",
+  "sourceTarballSha256": "b14627df013f735c8560c01ba8539cc4ee940b231bd0aa5a5353e0da11a26244",
+  "bundleSha256": "ee5f16a4e0fdbef268f3abea7858b31559bd374740122780f6e48e7da98c840f",
+  "patch": "Smoo -> smooth interpolation mapping",
+  "source": "npm registry tarball",
+  "status": "patched-bundle-built; original-PSD-regression-pending; photoshop-pixel-diff-pending"
+}
