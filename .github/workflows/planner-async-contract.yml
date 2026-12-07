@@ -19,6 +19,9 @@ on:
       - 'tests/animation-coverage.test.cjs'
       - 'tests/source-composition.test.cjs'
       - 'tests/layer-effects.test.cjs'
+      - 'tests/ag-psd-frfx-compat.test.cjs'
+      - 'vendor/ag-psd-14.5.2-frfx-compat.js'
+      - 'vendor/AG-PSD-LICENSE.txt'
       - '.github/workflows/planner-async-contract.yml'
   pull_request:
     branches: [main]
@@ -48,4 +51,4 @@ jobs:
         with:
           node-version: '22'
       - name: Run async planner and PSD layer-effect tests
-        run: node --test tests/planner-client.test.cjs tests/animation-coverage.test.cjs tests/source-composition.test.cjs tests/layer-effects.test.cjs
+        run: node --test tests/planner-client.test.cjs tests/animation-coverage.test.cjs tests/source-composition.test.cjs tests/layer-effects.test.cjs tests/ag-psd-frfx-compat.test.cjs
