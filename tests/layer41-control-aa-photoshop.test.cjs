@@ -68,5 +68,3 @@ test('ag-psd and stroke rasterizer match an independent Photoshop antialiased el
   assert.ok(meanAbsoluteAlphaError <= fixture.tolerance.meanAbsoluteAlphaError, `mean alpha error: ${meanAbsoluteAlphaError}`);
   assert.ok(maxError <= fixture.tolerance.maxAlphaError, `maximum alpha error: ${maxError}`);
 });
-
-[executed on device: iMac-imac.local (8acd5a08-7588-47d1-8fd4-b90f452c211b)]
