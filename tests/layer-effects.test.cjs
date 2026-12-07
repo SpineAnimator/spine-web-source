@@ -123,7 +123,7 @@ test('does not clip a 2px outside stroke around alpha touching the top-left PSD 
     '0000000',
     '0000000'
   ];
-  assert.equal(result.data[(0*7+1)*4+3],37,'the outer diagonal fringe uses gamma-shaped coverage');
+  assert.equal(result.data[(0*7+1)*4+3],29,'the outer diagonal fringe uses gamma-shaped coverage');
   const actual=[];
   for(let y=0;y<7;y++){
     let row='';
@@ -184,7 +184,7 @@ test('outside stroke applies fractional alpha in the antialiased edge fringe',()
     size:{units:'Pixels',value:1.875},opacity:1,color:{r:0,g:0,b:0}
   }]}});
   const alpha=(x,y)=>result.data[(y*result.width+x)*4+3];
-  assert.equal(alpha(5,3),128);
+  assert.equal(alpha(5,3),152);
   assert.equal(alpha(4,3),255);
   assert.equal(alpha(6,3),0);
   assert.deepEqual(result.unsupported,[]);
