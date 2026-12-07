@@ -1,5 +1,3 @@
-[Reading 282 lines from start (total: 282 lines, 0 remaining)]
-
 (function(root){
   'use strict';
   const SUPPORTED=new Set(['gradientOverlay','solidFill','stroke']);
