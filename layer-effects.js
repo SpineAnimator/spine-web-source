@@ -142,8 +142,25 @@
     const {width,height,effects}=input||{};
     if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||!input.data||input.data.length!==width*height*4)
       throw new TypeError('Layer pixel buffer dimensions are invalid');
-    const data=new Uint8ClampedArray(input.data);
+    let data=new Uint8ClampedArray(input.data);
+    let outputWidth=width,outputHeight=height,offsetX=0,offsetY=0;
     const applied=[],unsupported=[];
+    // Reserve transparent padding before rasterization so outside/center strokes
+    // are not clipped at the source layer's original pixel bounds.
+    let pad=0;
+    for(const raw of (effects?.stroke ? (Array.isArray(effects.stroke)?effects.stroke:[effects.stroke]) : [])){
+      if(!active(raw)||!['outside','center'].includes(raw.position))continue;
+      try{pad=Math.max(pad,Math.ceil(raw.position==='center'?strokeWidth(raw)/2:strokeWidth(raw)));}catch(_){}
+    }
+    if(pad>0){
+      outputWidth=width+pad*2;outputHeight=height+pad*2;offsetX=-pad;offsetY=-pad;
+      const expanded=new Uint8ClampedArray(outputWidth*outputHeight*4);
+      for(let y=0;y<height;y++){
+        const from=y*width*4,to=((y+pad)*outputWidth+pad)*4;
+        expanded.set(data.subarray(from,from+width*4),to);
+      }
+      data=expanded;
+    }
     if(!effects||effects.disabled===true)return {data,applied,unsupported};
     for(const key of Object.keys(effects)){
       if(key==='disabled'||key==='scale')continue;
@@ -156,7 +173,7 @@
         catch(error){unsupported.push(key+(Array.isArray(raw)?'['+i+']':'')+': '+String(error.message||error));}
       }
     }
-    return {data,applied,unsupported};
+    return {data,width:outputWidth,height:outputHeight,offsetX,offsetY,applied,unsupported};
   }
   const api={rasterizeLayerEffects};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
