@@ -32,7 +32,7 @@ test('does not silently approximate unsupported active effects or blend modes',(
   }});
   assert.deepEqual(Array.from(result.data),Array.from(input));
   assert.deepEqual(result.applied,[]);
-  assert.deepEqual(result.unsupported,['gradientOverlay[0]: blendMode=multiply','gradientOverlay[0]: type=radial','bevel']);
+  assert.deepEqual(result.unsupported,['gradientOverlay[0]: blendMode=multiply; type=radial; gradient type=missing','bevel']);
 });
 
 test('ignores disabled effects and returns an independent pixel buffer',()=>{
