@@ -516,7 +516,7 @@
         layers.push({ id, image: canvas.toDataURL('image/png'), bounds });
         const effects = layer.effects && !layer.effects.disabled ? Object.keys(layer.effects).filter(key => !['disabled', 'scale'].includes(key)) : [];
         const masks = ['mask', 'realMask', 'userMask', 'vectorMask', 'filterMask', 'filterEffectsMasks'].filter(key => layer[key]);
-        renderLayers.push({ canvas, bounds, diagnostic: { id, name: String(layer.name || id), effects, masks } });
+        renderLayers.push({ canvas, bounds, diagnostic: { id, name: String(layer.name || id), effects, masks, renderingBaked: false } });
       }
     }
     walk(psd);
@@ -531,6 +531,10 @@
     }
     const composition = window.SpineSourceComposition;
     if (!composition?.compareRGBA) throw Error('PSD composition validator failed to load');
+    const renderingReadiness = composition.inspectLayerRendering?.(renderLayers.map(item => item.diagnostic));
+    if (!renderingReadiness) throw Error('PSD rendering-readiness validator failed to load');
+    if (!renderingReadiness.ready)
+      throw Error('PSD_RENDERING_PENDING: Photoshop effects and masks are not rasterized into source-layer PNGs: ' + renderingReadiness.blockedLayers.join('; ') + '. Export is blocked until the layer renderer bakes these features and composition parity passes.');
     const forward = composition.compareRGBA(sourcePixels, renderLayerOrder(renderLayers));
     const reverse = composition.compareRGBA(sourcePixels, renderLayerOrder(renderLayers.slice().reverse()));
     const best = forward.meanAbsoluteError <= reverse.meanAbsoluteError ? forward : reverse;
