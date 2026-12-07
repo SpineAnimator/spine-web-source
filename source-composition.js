@@ -10,11 +10,15 @@
     const pixels=reference.length/4;
     for(let i=0;i<reference.length;i+=4){
       let max=0;
-      for(let c=0;c<4;c++){
-        const delta=Math.abs(reference[i+c]-candidate[i+c]);
+      const alphaA=reference[i+3]/255,alphaB=candidate[i+3]/255;
+      for(let c=0;c<3;c++){
+        const delta=Math.abs(reference[i+c]*alphaA-candidate[i+c]*alphaB);
         total+=delta;
         if(delta>max)max=delta;
       }
+      const alphaDelta=Math.abs(reference[i+3]-candidate[i+3]);
+      total+=alphaDelta;
+      if(alphaDelta>max)max=alphaDelta;
       if(max>channelTolerance)changed++;
     }
     const meanAbsoluteError=total/(reference.length*255);
