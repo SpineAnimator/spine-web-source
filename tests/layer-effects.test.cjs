@@ -1,5 +1,3 @@
-[Reading 245 lines from start (total: 245 lines, 0 remaining)]
-
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const {rasterizeLayerEffects}=require('../layer-effects.js');
