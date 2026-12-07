@@ -132,7 +132,9 @@ test('public page loads the async client before app.js and no longer posts to th
   const coverageTag=html.indexOf('animation-coverage.js?v=');
   const appTag=html.indexOf('app.js?v=');
   assert.ok(clientTag>=0&&coverageTag>clientTag&&appTag>coverageTag,'planner client and coverage guard must load before the application');
-  assert.ok(html.includes('app.js?v=1.4.12'),'planner changes must invalidate the cached application script');
+  assert.ok(html.includes('app.js?v=1.4.13'),'PSD composition changes must invalidate the cached application script');
+  const compositionTag=html.indexOf('source-composition.js?v=');
+  assert.ok(compositionTag>coverageTag&&appTag>compositionTag,'PSD composition validator must load before the application');
   assert.match(app,/const PLAN_API = 'https:\/\/spine-plan-api\.spine-animator-f8692224\.workers\.dev'/);
   assert.match(app,/client\.fetchPlannerWithRetry\(body/);
   assert.doesNotMatch(app,/STUDIO\s*\+\s*['"]\/api\/plan['"]/);
