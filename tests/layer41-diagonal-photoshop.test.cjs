@@ -40,6 +40,8 @@ test('diagonal antialiased outside stroke matches independent Photoshop 2025 ref
     absoluteError += Math.abs(delta); maxError = Math.max(maxError, Math.abs(delta));
   }
   const meanAbsoluteAlphaError = absoluteError / expected.length;
+  const photoshopCorrespondence = 100 * (1 - meanAbsoluteAlphaError / 255);
+  assert.ok(photoshopCorrespondence >= 95, `Photoshop correspondence score: ${photoshopCorrespondence.toFixed(3)}%`);
   assert.ok(changed <= 100, `changed alpha pixels: ${changed}`);
   assert.ok(photoshopVisibleMissing <= 8, `Photoshop-visible pixels missing: ${photoshopVisibleMissing}`);
   assert.ok(rasterizerOnly <= 2, `rasterizer-only pixels: ${rasterizerOnly}`);
