@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - 'fix/public-planner-async-jobs-*'
+      - 'fix/sa-ai-motion-coverage-*'
     paths:
       - 'planner-client.js'
       - 'animation-coverage.js'
