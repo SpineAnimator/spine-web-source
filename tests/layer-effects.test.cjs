@@ -148,12 +148,12 @@ test('keeps source geometry unchanged for inside-only stroke',()=>{
 
 
 test('composites an outside stroke behind partially transparent source pixels',()=>{
-  const input=new Uint8ClampedArray([200,40,20,128]);
-  const result=rasterizeLayerEffects({width:1,height:1,data:input,effects:{stroke:[{
+  const input=new Uint8ClampedArray([200,40,20,255,200,40,20,128]);
+  const result=rasterizeLayerEffects({width:2,height:1,data:input,effects:{stroke:[{
     enabled:true,fillType:'color',blendMode:'normal',position:'outside',
     size:{units:'Pixels',value:1},opacity:0.5,color:{r:0,g:0,b:200}
   }]}});
-  const p=(1*3+1)*4;
+  const p=(1*4+2)*4;
   assert.equal(result.data[p+3],192);
   assert.equal(result.data[p],134);
   assert.equal(result.data[p+1],27);
