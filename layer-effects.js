@@ -62,7 +62,7 @@
       if(!c||![c.r,c.g,c.b].every(Number.isFinite))throw new Error('solidFill requires RGB color');
       for(let p=0;p<data.length;p+=4){
         const a=opacity;
-        if(a===0)continue;
+        if(a===0||data[p+3]===0)continue;
         data[p]=Math.round(c.r*a+data[p]*(1-a));
         data[p+1]=Math.round(c.g*a+data[p+1]*(1-a));
         data[p+2]=Math.round(c.b*a+data[p+2]*(1-a));
