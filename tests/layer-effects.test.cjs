@@ -1,3 +1,5 @@
+[Reading 245 lines from start (total: 245 lines, 0 remaining)]
+
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const {rasterizeLayerEffects}=require('../layer-effects.js');
@@ -227,5 +229,19 @@ test('uses subpixel area coverage for rounded outside-stroke corners',()=>{
   // Photoshop 2025 reference from a 20x20 opaque square with the same 5px stroke.
   for(const [x,y,expected] of [[2,0,30],[3,0,135],[4,0,195],[1,1,88],[2,1,239]])
     assert.ok(Math.abs(alpha(x,y)-expected)<=16,`corner alpha at ${x},${y}: expected ${expected}±16, got ${alpha(x,y)}`);
+  assert.deepEqual(result.unsupported,[]);
+});
+
+
+test('keeps antialiased source coverage when expanding an outside stroke',()=>{
+  const width=12,height=12,input=new Uint8ClampedArray(width*height*4);
+  for(let y=3;y<9;y++)for(let x=3;x<9;x++)input[(y*width+x)*4+3]=255;
+  for(let x=3;x<9;x++)input[(3*width+x)*4+3]=128;
+  const result=rasterizeLayerEffects({width,height,data:input,effects:{stroke:[{
+    enabled:true,fillType:'color',blendMode:'normal',position:'outside',
+    size:{units:'Pixels',value:5},opacity:1,color:{r:0,g:0,b:0}
+  }]}});
+  const alpha=(x,y)=>result.data[(y*result.width+x)*4+3];
+  assert.ok(alpha(4,4)>0,'subpixel stroke coverage from an antialiased source contour must survive');
   assert.deepEqual(result.unsupported,[]);
 });
