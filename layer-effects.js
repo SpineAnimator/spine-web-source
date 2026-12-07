@@ -161,7 +161,7 @@
       }
       data=expanded;
     }
-    if(!effects||effects.disabled===true)return {data,applied,unsupported};
+    if(!effects||effects.disabled===true)return {data,width:outputWidth,height:outputHeight,offsetX,offsetY,applied,unsupported};
     for(const key of Object.keys(effects)){
       if(key==='disabled'||key==='scale')continue;
       const raw=effects[key],items=Array.isArray(raw)?raw:[raw];
@@ -169,7 +169,7 @@
         const effect=items[i];
         if(!active(effect))continue;
         if(!SUPPORTED.has(key)){unsupported.push(key+(Array.isArray(raw)?'['+i+']':''));continue;}
-        try{if(key==='stroke')applyStroke(data,width,height,effect);else applyOverlay(data,width,height,effect,key);if(!applied.includes(key))applied.push(key);}
+        try{if(key==='stroke')applyStroke(data,outputWidth,outputHeight,effect);else applyOverlay(data,outputWidth,outputHeight,effect,key);if(!applied.includes(key))applied.push(key);}
         catch(error){unsupported.push(key+(Array.isArray(raw)?'['+i+']':'')+': '+String(error.message||error));}
       }
     }
