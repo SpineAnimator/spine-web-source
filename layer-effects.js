@@ -218,8 +218,12 @@
       const antialiasedArea=hasPartial
         ?alphaAreaCoverage(data,width,height,radius*0.96,4)
         :null;
+      // Photoshop's Layer 41 reference has no measurable contribution below
+      // 32/255 on this auxiliary pass; suppress weaker samples to avoid a
+      // faint halo outside the nominal stroke radius.
+      const minimumAntialiasedCoverage=32;
       for(let i=0;i<out.length;i++)
-        out[i]=Math.max(out[i],area[i],antialiasedArea?antialiasedArea[i]:0);
+        out[i]=Math.max(out[i],area[i],antialiasedArea&&antialiasedArea[i]>=minimumAntialiasedCoverage?antialiasedArea[i]:0);
       return out;
     }
     const r=Math.ceil(radius), offsets=[];
