@@ -280,5 +280,3 @@
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   root.SpineLayerEffects=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
-
-[executed on device: iMac-imac.local (8acd5a08-7588-47d1-8fd4-b90f452c211b)]
