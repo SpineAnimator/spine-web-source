@@ -6,15 +6,22 @@ on:
       - 'fix/public-planner-async-jobs-*'
       - 'fix/sa-ai-motion-coverage-*'
       - 'fix/psd-composition-fidelity-*'
+      - 'feat/psd-gradient-solidfill-rasterizer'
     paths:
       - 'planner-client.js'
       - 'animation-coverage.js'
       - 'source-composition.js'
+      - 'layer-effects.js'
+      - 'source-composition.js'
+      - 'layer-effects.js'
       - 'app.js'
       - 'index.html'
       - 'tests/planner-client.test.cjs'
       - 'tests/animation-coverage.test.cjs'
       - 'tests/source-composition.test.cjs'
+      - 'tests/layer-effects.test.cjs'
+      - 'tests/source-composition.test.cjs'
+      - 'tests/layer-effects.test.cjs'
       - '.github/workflows/planner-async-contract.yml'
   pull_request:
     branches: [main]
@@ -40,4 +47,4 @@ jobs:
         with:
           node-version: '22'
       - name: Run async planner contract tests
-        run: node --test tests/planner-client.test.cjs tests/animation-coverage.test.cjs tests/source-composition.test.cjs
+        run: node --test tests/planner-client.test.cjs tests/animation-coverage.test.cjs tests/source-composition.test.cjs tests/layer-effects.test.cjs
