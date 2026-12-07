@@ -189,3 +189,17 @@ test('outside stroke applies fractional alpha in the antialiased edge fringe',()
   assert.equal(alpha(6,3),0);
   assert.deepEqual(result.unsupported,[]);
 });
+
+test('uses a gamma-shaped fractional fringe calibrated against Photoshop coverage',()=>{
+  const input=new Uint8ClampedArray(3*3*4);
+  input[(1*3+1)*4+3]=255;
+  const result=rasterizeLayerEffects({width:3,height:3,data:input,effects:{stroke:[{
+    enabled:true,fillType:'color',blendMode:'normal',position:'outside',
+    size:{units:'Pixels',value:1.875},opacity:1,color:{r:0,g:0,b:0}
+  }]}});
+  const alpha=(x,y)=>result.data[(y*result.width+x)*4+3];
+  assert.equal(alpha(5,3),152);
+  assert.equal(alpha(4,3),255);
+  assert.equal(alpha(6,3),0);
+  assert.deepEqual(result.unsupported,[]);
+});
