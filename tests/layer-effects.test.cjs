@@ -1,3 +1,5 @@
+[Reading 231 lines from start (total: 231 lines, 0 remaining)]
+
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const {rasterizeLayerEffects}=require('../layer-effects.js');
@@ -115,15 +117,15 @@ test('does not clip a 2px outside stroke around alpha touching the top-left PSD 
   assert.equal(result.offsetX,-2);
   assert.equal(result.offsetY,-2);
   const expected=[
-    '0111000',
     '1111100',
     '1111100',
     '1111100',
-    '0111000',
+    '1111100',
+    '1111100',
     '0000000',
     '0000000'
   ];
-  assert.equal(result.data[(0*7+1)*4+3],98,'the outer diagonal fringe uses gamma-shaped coverage');
+  assert.equal(result.data[(0*7+1)*4+3],223,'the outer diagonal fringe uses subpixel area coverage');
   const actual=[];
   for(let y=0;y<7;y++){
     let row='';
@@ -184,13 +186,13 @@ test('outside stroke applies fractional alpha in the antialiased edge fringe',()
     size:{units:'Pixels',value:1.875},opacity:1,color:{r:0,g:0,b:0}
   }]}});
   const alpha=(x,y)=>result.data[(y*result.width+x)*4+3];
-  assert.equal(alpha(5,3),166);
+  assert.equal(alpha(5,3),191);
   assert.equal(alpha(4,3),255);
   assert.equal(alpha(6,3),0);
   assert.deepEqual(result.unsupported,[]);
 });
 
-test('uses a gamma-shaped fractional fringe calibrated against Photoshop coverage',()=>{
+test('uses subpixel coverage for the Photoshop-calibrated fractional fringe',()=>{
   const input=new Uint8ClampedArray(3*3*4);
   input[(1*3+1)*4+3]=255;
   const result=rasterizeLayerEffects({width:3,height:3,data:input,effects:{stroke:[{
@@ -198,7 +200,7 @@ test('uses a gamma-shaped fractional fringe calibrated against Photoshop coverag
     size:{units:'Pixels',value:1.875},opacity:1,color:{r:0,g:0,b:0}
   }]}});
   const alpha=(x,y)=>result.data[(y*result.width+x)*4+3];
-  assert.equal(alpha(5,3),166);
+  assert.equal(alpha(5,3),191);
   assert.equal(alpha(4,3),255);
   assert.equal(alpha(6,3),0);
   assert.deepEqual(result.unsupported,[]);
@@ -215,3 +217,19 @@ test('suppresses sub-threshold alpha in the outside-stroke fringe',()=>{
   assert.equal(alpha(5,3),0);
   assert.deepEqual(result.unsupported,[]);
 });
+
+test('uses subpixel area coverage for rounded outside-stroke corners',()=>{
+  const width=20,height=20,input=new Uint8ClampedArray(width*height*4);
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++)input[(y*width+x)*4+3]=255;
+  const result=rasterizeLayerEffects({width,height,data:input,effects:{stroke:[{
+    enabled:true,fillType:'color',blendMode:'normal',position:'outside',
+    size:{units:'Pixels',value:5},opacity:1,color:{r:0,g:0,b:0}
+  }]}});
+  const alpha=(x,y)=>result.data[(y*result.width+x)*4+3];
+  // Photoshop 2025 reference from a 20x20 opaque square with the same 5px stroke.
+  for(const [x,y,expected] of [[2,0,30],[3,0,135],[4,0,195],[1,1,88],[2,1,239]])
+    assert.ok(Math.abs(alpha(x,y)-expected)<=16,`corner alpha at ${x},${y}: expected ${expected}±16, got ${alpha(x,y)}`);
+  assert.deepEqual(result.unsupported,[]);
+});
+
+[executed on device: iMac-imac.local (8acd5a08-7588-47d1-8fd4-b90f452c211b)]
