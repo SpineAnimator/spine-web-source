@@ -1,0 +1,35 @@
+name: Public planner async contract
+
+on:
+  push:
+    branches:
+      - 'fix/public-planner-async-jobs-*'
+    paths:
+      - 'planner-client.js'
+      - 'app.js'
+      - 'index.html'
+      - 'tests/planner-client.test.cjs'
+      - '.github/workflows/planner-async-contract.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'planner-client.js'
+      - 'app.js'
+      - 'index.html'
+      - 'tests/planner-client.test.cjs'
+      - '.github/workflows/planner-async-contract.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  planner-client:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run async planner contract tests
+        run: node --test tests/planner-client.test.cjs
