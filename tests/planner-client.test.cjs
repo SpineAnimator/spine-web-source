@@ -134,4 +134,10 @@ test('public page loads the async client before app.js and no longer posts to th
   assert.match(app,/const PLAN_API = 'https:\/\/spine-plan-api\.spine-animator-f8692224\.workers\.dev'/);
   assert.match(app,/client\.fetchPlannerWithRetry\(body/);
   assert.doesNotMatch(app,/STUDIO\s*\+\s*['"]\/api\/plan['"]/);
+  const requestStart=app.indexOf('const request = JSON.stringify({');
+  const requestEnd=app.indexOf('});',requestStart);
+  assert.ok(requestStart>=0&&requestEnd>requestStart,'planner request body must be present');
+  const plannerRequest=app.slice(requestStart,requestEnd);
+  assert.match(plannerRequest,/canvas:\s*\{\s*width:\s*source\.width,\s*height:\s*source\.height\s*\}/,
+    'AI planner request must include original PSD canvas dimensions, not only the resized preview');
 });
