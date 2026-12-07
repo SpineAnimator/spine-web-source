@@ -131,6 +131,7 @@ test('public page loads the async client before app.js and no longer posts to th
   const clientTag=html.indexOf('planner-client.js?v=');
   const appTag=html.indexOf('app.js?v=');
   assert.ok(clientTag>=0&&appTag>clientTag,'async planner client must load before the application');
+  assert.match(html,/app\\.js\\?v=1\\.4\\.10/,'planner changes must invalidate the cached application script');
   assert.match(app,/const PLAN_API = 'https:\/\/spine-plan-api\.spine-animator-f8692224\.workers\.dev'/);
   assert.match(app,/client\.fetchPlannerWithRetry\(body/);
   assert.doesNotMatch(app,/STUDIO\s*\+\s*['"]\/api\/plan['"]/);
