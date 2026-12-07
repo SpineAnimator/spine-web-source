@@ -130,12 +130,23 @@
     for(let p=0;p<data.length;p+=4){
       const base=data[p+3],outside=dilated?Math.max(0,dilated[p/4]-base):0;
       const inside=eroded?Math.max(0,base-eroded[p/4]):0;
-      const coverage=Math.max(outside,inside)/255*opacity;
-      if(coverage<=0)continue;
-      data[p]=Math.round(color.r*coverage+data[p]*(1-coverage));
-      data[p+1]=Math.round(color.g*coverage+data[p+1]*(1-coverage));
-      data[p+2]=Math.round(color.b*coverage+data[p+2]*(1-coverage));
-      if(outside>0)data[p+3]=Math.max(base,Math.round(base+outside*opacity));
+      if(outside>0){
+        // Composite the stroke beneath the original semi-transparent edge.
+        // RGB must be reconstructed from premultiplied contributions; directly
+        // lerping source RGB by outside coverage creates dark/light edge halos.
+        const outAlpha=base+outside*opacity;
+        if(outAlpha>0){
+          data[p]=Math.round((data[p]*base+color.r*outside*opacity)/outAlpha);
+          data[p+1]=Math.round((data[p+1]*base+color.g*outside*opacity)/outAlpha);
+          data[p+2]=Math.round((data[p+2]*base+color.b*outside*opacity)/outAlpha);
+        }
+        data[p+3]=Math.max(base,Math.round(outAlpha));
+      }else if(inside>0){
+        const coverage=inside/255*opacity;
+        data[p]=Math.round(color.r*coverage+data[p]*(1-coverage));
+        data[p+1]=Math.round(color.g*coverage+data[p+1]*(1-coverage));
+        data[p+2]=Math.round(color.b*coverage+data[p+2]*(1-coverage));
+      }
     }
   }
   function rasterizeLayerEffects(input){
@@ -151,7 +162,7 @@
     for(const raw of (effects?.disabled===true||!effects?.stroke ? [] : (Array.isArray(effects.stroke)?effects.stroke:[effects.stroke]))){
       if(!active(raw)||!['outside','center'].includes(raw.position)||raw.fillType!=='color'||raw.blendMode!=='normal'||raw.overprint===true)continue;
       if(!raw.color||![raw.color.r,raw.color.g,raw.color.b].every(Number.isFinite)||!Number.isFinite(raw.opacity)||raw.opacity<=0)continue;
-      try{pad=Math.max(pad,Math.ceil(raw.position==='center'?strokeWidth(raw)/2:strokeWidth(raw)));}catch(_){}
+      try{pad+=Math.ceil(raw.position==='center'?strokeWidth(raw)/2:strokeWidth(raw));}catch(_){}
     }
     if(pad>0){
       outputWidth=width+pad*2;outputHeight=height+pad*2;offsetX=-pad;offsetY=-pad;
