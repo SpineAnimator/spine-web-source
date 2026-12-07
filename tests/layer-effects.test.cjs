@@ -145,3 +145,32 @@ test('keeps source geometry unchanged for inside-only stroke',()=>{
   assert.equal(result.offsetX,0);
   assert.equal(result.offsetY,0);
 });
+
+
+test('composites an outside stroke behind partially transparent source pixels',()=>{
+  const input=new Uint8ClampedArray([200,40,20,128]);
+  const result=rasterizeLayerEffects({width:1,height:1,data:input,effects:{stroke:[{
+    enabled:true,fillType:'color',blendMode:'normal',position:'outside',
+    size:{units:'Pixels',value:1},opacity:0.5,color:{r:0,g:0,b:200}
+  }]}});
+  const p=(1*3+1)*4;
+  assert.equal(result.data[p+3],192);
+  assert.equal(result.data[p],133);
+  assert.equal(result.data[p+1],27);
+  assert.equal(result.data[p+2],80);
+});
+
+test('reserves cumulative padding for sequential outside strokes',()=>{
+  const input=new Uint8ClampedArray(4);
+  input[3]=255;
+  const result=rasterizeLayerEffects({width:1,height:1,data:input,effects:{stroke:[
+    {enabled:true,fillType:'color',blendMode:'normal',position:'outside',size:{units:'Pixels',value:2},opacity:1,color:{r:0,g:0,b:0}},
+    {enabled:true,fillType:'color',blendMode:'normal',position:'outside',size:{units:'Pixels',value:3},opacity:1,color:{r:0,g:0,b:0}}
+  ]}});
+  assert.equal(result.width,11);
+  assert.equal(result.height,11);
+  assert.equal(result.offsetX,-5);
+  assert.equal(result.offsetY,-5);
+  assert.equal(result.data[(5*11+0)*4+3],0);
+  assert.equal(result.data[(5*11+1)*4+3],255);
+});
