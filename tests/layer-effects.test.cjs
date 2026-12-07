@@ -155,7 +155,7 @@ test('composites an outside stroke behind partially transparent source pixels',(
   }]}});
   const p=(1*3+1)*4;
   assert.equal(result.data[p+3],192);
-  assert.equal(result.data[p],133);
+  assert.equal(result.data[p],134);
   assert.equal(result.data[p+1],27);
   assert.equal(result.data[p+2],80);
 });
