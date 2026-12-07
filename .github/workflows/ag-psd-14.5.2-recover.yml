@@ -4,8 +4,6 @@ on:
   push:
     branches:
       - feat/ag-psd-14.5.2-smoo-controlled-build
-    paths:
-      - ".github/workflows/ag-psd-14.5.2-recover.yml"
   workflow_dispatch:
 
 permissions:
