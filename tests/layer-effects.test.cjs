@@ -80,3 +80,31 @@ test('keeps non-pixel, gradient, patterned and non-normal strokes fail-closed',(
   assert.equal(result.unsupported.length,3);
   assert.deepEqual(result.applied,[]);
 });
+
+test('pads outside stroke pixels and returns the negative source-origin offset',()=>{
+  const input=new Uint8ClampedArray(3*3*4);
+  input[(1*3+1)*4+3]=255;
+  const result=rasterizeLayerEffects({width:3,height:3,data:input,effects:{stroke:[{
+    enabled:true,fillType:'color',blendMode:'normal',position:'outside',
+    size:{units:'Pixels',value:2},opacity:1,color:{r:0,g:0,b:0}
+  }]}});
+  assert.equal(result.width,7);
+  assert.equal(result.height,7);
+  assert.equal(result.offsetX,-2);
+  assert.equal(result.offsetY,-2);
+  assert.equal(result.data[(3*7+3)*4+3],255);
+  assert.equal(result.data[(3*7+1)*4+3],255);
+  assert.deepEqual(result.unsupported,[]);
+});
+test('keeps source geometry unchanged for inside-only stroke',()=>{
+  const input=new Uint8ClampedArray(3*3*4);
+  input[(1*3+1)*4+3]=255;
+  const result=rasterizeLayerEffects({width:3,height:3,data:input,effects:{stroke:[{
+    enabled:true,fillType:'color',blendMode:'normal',position:'inside',
+    size:{units:'Pixels',value:1},opacity:1,color:{r:255,g:0,b:0}
+  }]}});
+  assert.equal(result.width,3);
+  assert.equal(result.height,3);
+  assert.equal(result.offsetX,0);
+  assert.equal(result.offsetY,0);
+});
