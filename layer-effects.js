@@ -1,3 +1,5 @@
+[Reading 321 lines from start (total: 321 lines, 0 remaining)]
+
 (function(root){
   'use strict';
   const SUPPORTED=new Set(['gradientOverlay','solidFill','stroke']);
@@ -150,6 +152,41 @@
     for(let i=0;i<coverage.length;i++)coverage[i]=Math.round(counts[i]*255/samples);
     return coverage;
   }
+  function alphaAreaCoverage(data,width,height,radius,scale=4){
+    const highWidth=width*scale,highHeight=height*scale,total=highWidth*highHeight;
+    const horizontal=new Float32Array(total),nearestX=new Uint32Array(total);
+    horizontal.fill(Infinity);
+    const maxLength=Math.max(highWidth,highHeight);
+    const input=new Float64Array(maxLength),distances=new Float64Array(maxLength);
+    const indices=new Uint32Array(maxLength),vertices=new Uint32Array(maxLength);
+    const boundaries=new Float64Array(maxLength+1);
+    for(let y=0;y<highHeight;y++){
+      const sourceRow=Math.floor(y/scale)*width*4;
+      for(let x=0;x<highWidth;x++)
+        input[x]=data[sourceRow+Math.floor(x/scale)*4+3]>=128?0:Infinity;
+      if(!distanceTransform1D(input,highWidth,distances,indices,vertices,boundaries))continue;
+      const row=y*highWidth;
+      for(let x=0;x<highWidth;x++){horizontal[row+x]=distances[x];nearestX[row+x]=indices[x];}
+    }
+    const coverage=new Uint8Array(width*height),alphaSums=new Uint32Array(width*height);
+    const radiusScaled=radius*scale,radiusSquared=radiusScaled*radiusScaled;
+    for(let x=0;x<highWidth;x++){
+      for(let y=0;y<highHeight;y++)input[y]=horizontal[y*highWidth+x];
+      if(!distanceTransform1D(input,highHeight,distances,indices,vertices,boundaries))continue;
+      for(let y=0;y<highHeight;y++){
+        const nearestY=indices[y],nearestSourceX=nearestX[nearestY*highWidth+x];
+        const dx=x-nearestSourceX,dy=y-nearestY;
+        if(dx*dx+dy*dy>radiusSquared)continue;
+        const sourcePixel=Math.floor(nearestY/scale)*width+Math.floor(nearestSourceX/scale);
+        const sourceAlpha=data[sourcePixel*4+3];
+        const pixel=Math.floor(y/scale)*width+Math.floor(x/scale);
+        alphaSums[pixel]+=sourceAlpha;
+      }
+    }
+    const samples=scale*scale;
+    for(let i=0;i<coverage.length;i++)coverage[i]=Math.round(alphaSums[i]/samples);
+    return coverage;
+  }
   function alphaMorphology(data,width,height,radius,dilate){
     const out=new Uint8Array(width*height);
     if(dilate){
@@ -175,12 +212,16 @@
       }
       let hasPartial=false;
       for(let p=3;p<data.length;p+=4)if(data[p]>0&&data[p]<255){hasPartial=true;break;}
-      // Photoshop's 5px opaque-edge fixture places the pixel-area boundary
-      // slightly inside the nominal radius; semi-transparent source edges
-      // retain the nominal radius and are combined with their original fringe.
+      // Use the 50% alpha contour as the geometric boundary for antialiased
+      // source edges, then integrate the nearest source alpha over subpixels.
+      // The 0.96 radius calibration matches Photoshop's 5px outside-stroke edge.
       const areaRadius=hasPartial?radius:radius*0.96;
       const area=opaqueAreaCoverage(data,width,height,areaRadius,4);
-      for(let i=0;i<out.length;i++)out[i]=Math.max(out[i],area[i]);
+      const antialiasedArea=hasPartial
+        ?alphaAreaCoverage(data,width,height,radius*0.96,4)
+        :null;
+      for(let i=0;i<out.length;i++)
+        out[i]=Math.max(out[i],area[i],antialiasedArea?antialiasedArea[i]:0);
       return out;
     }
     const r=Math.ceil(radius), offsets=[];
