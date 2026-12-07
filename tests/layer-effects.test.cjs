@@ -229,5 +229,3 @@ test('uses subpixel area coverage for rounded outside-stroke corners',()=>{
     assert.ok(Math.abs(alpha(x,y)-expected)<=16,`corner alpha at ${x},${y}: expected ${expected}±16, got ${alpha(x,y)}`);
   assert.deepEqual(result.unsupported,[]);
 });
-
-[executed on device: iMac-imac.local (8acd5a08-7588-47d1-8fd4-b90f452c211b)]
