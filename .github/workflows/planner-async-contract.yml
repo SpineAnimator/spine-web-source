@@ -5,13 +5,16 @@ on:
     branches:
       - 'fix/public-planner-async-jobs-*'
       - 'fix/sa-ai-motion-coverage-*'
+      - 'fix/psd-composition-fidelity-*'
     paths:
       - 'planner-client.js'
       - 'animation-coverage.js'
+      - 'source-composition.js'
       - 'app.js'
       - 'index.html'
       - 'tests/planner-client.test.cjs'
       - 'tests/animation-coverage.test.cjs'
+      - 'tests/source-composition.test.cjs'
       - '.github/workflows/planner-async-contract.yml'
   pull_request:
     branches: [main]
@@ -37,4 +40,4 @@ jobs:
         with:
           node-version: '22'
       - name: Run async planner contract tests
-        run: node --test tests/planner-client.test.cjs tests/animation-coverage.test.cjs
+        run: node --test tests/planner-client.test.cjs tests/animation-coverage.test.cjs tests/source-composition.test.cjs
