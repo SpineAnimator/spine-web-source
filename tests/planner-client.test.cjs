@@ -122,3 +122,16 @@ test('planner honors Retry-After on rate-limited async submission',async()=>{
   assert.deepEqual(delays,[60000,0]);
   assert.equal(result.jobId,JOB_ID);
 });
+
+test('public page loads the async client before app.js and no longer posts to the legacy synchronous route',()=>{
+  const fs=require('node:fs');
+  const path=require('node:path');
+  const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
+  const app=fs.readFileSync(path.join(__dirname,'../app.js'),'utf8');
+  const clientTag=html.indexOf('planner-client.js?v=');
+  const appTag=html.indexOf('app.js?v=');
+  assert.ok(clientTag>=0&&appTag>clientTag,'async planner client must load before the application');
+  assert.match(app,/const PLAN_API = 'https:\/\/spine-plan-api\.spine-animator-f8692224\.workers\.dev'/);
+  assert.match(app,/client\.fetchPlannerWithRetry\(body/);
+  assert.doesNotMatch(app,/STUDIO\s*\+\s*['"]\/api\/plan['"]/);
+});
