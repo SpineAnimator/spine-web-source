@@ -54,8 +54,10 @@
   }
   function applyOverlay(data,width,height,effect,kind){
     const opacity=clamp(finite(effect.opacity,1));
-    if(effect.blendMode&&effect.blendMode!=='normal')throw new Error('blendMode='+effect.blendMode);
+    const invalid=[];
+    if(effect.blendMode&&effect.blendMode!=='normal')invalid.push('blendMode='+effect.blendMode);
     if(kind==='solidFill'){
+      if(invalid.length)throw new Error(invalid.join('; '));
       const c=effect.color;
       if(!c||![c.r,c.g,c.b].every(Number.isFinite))throw new Error('solidFill requires RGB color');
       for(let p=0;p<data.length;p+=4){
@@ -67,9 +69,10 @@
       }
       return;
     }
-    if(effect.type!=='linear')throw new Error('type='+(effect.type||'missing'));
+    if(effect.type!=='linear')invalid.push('type='+(effect.type||'missing'));
     const gradient=effect.gradient;
-    if(!gradient||gradient.type!=='solid')throw new Error('gradient type='+(gradient?.type||'missing'));
+    if(!gradient||gradient.type!=='solid')invalid.push('gradient type='+(gradient?.type||'missing'));
+    if(invalid.length)throw new Error(invalid.join('; '));
     const colors=gradient.colorStops||[];
     if(!colors.length||colors.some(s=>!s.color||![s.color.r,s.color.g,s.color.b].every(Number.isFinite)))throw new Error('invalid color stops');
     const alphas=gradient.opacityStops||[];
