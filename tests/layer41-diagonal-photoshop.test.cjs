@@ -1,0 +1,48 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const agPsd = require('../vendor/ag-psd-14.5.2-frfx-compat.js');
+const { rasterizeLayerEffects } = require('../layer-effects.js');
+const fixtureDir = path.join(__dirname, 'fixtures');
+const fixture = JSON.parse(fs.readFileSync(path.join(fixtureDir, 'layer41-diagonal-photoshop.json'), 'utf8'));
+agPsd.initializeCanvas(() => { throw new Error('Canvas allocation is not expected for this ImageData-only fixture'); }, undefined, (width, height) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) }));
+test('diagonal antialiased outside stroke matches independent Photoshop 2025 reference', () => {
+  const psd = agPsd.readPsd(fs.readFileSync(path.join(fixtureDir, 'layer41-sanitized.psd')), { useImageData: true, skipThumbnail: true, skipLayerImageData: false, skipCompositeImageData: true });
+  const layer = psd.children.find(item => item.name === 'Sanitized');
+  assert.ok(layer, 'FrFX source layer must be present');
+  const stroke = layer.effects?.stroke?.[0];
+  assert.ok(stroke, 'FrFX must normalize to effects.stroke[0]');
+  assert.equal(stroke.enabled, fixture.stroke.enabled);
+  assert.equal(stroke.position, fixture.stroke.position);
+  assert.equal(stroke.fillType, fixture.stroke.fillType);
+  assert.equal(stroke.blendMode, fixture.stroke.blendMode);
+  assert.equal(stroke.opacity, fixture.stroke.opacity);
+  assert.equal(stroke.size.value, fixture.stroke.sizePx);
+  assert.equal(stroke.size.units, 'Pixels');
+  assert.deepEqual([stroke.color.r, stroke.color.g, stroke.color.b], fixture.stroke.color);
+  const height = fixture.sourceAlpha.length, width = fixture.sourceAlpha[0].length;
+  assert.ok(fixture.sourceAlpha.every(row => row.length === width), 'source alpha rows must be rectangular');
+  const source = new Uint8ClampedArray(width * height * 4);
+  for (let i = 0; i < width * height; i++) source[i * 4 + 3] = fixture.sourceAlpha.flat()[i];
+  const result = rasterizeLayerEffects({ width, height, data: source, effects: layer.effects });
+  assert.deepEqual([result.width, result.height], fixture.referenceSize);
+  assert.deepEqual(result.applied, ['stroke']);
+  assert.deepEqual(result.unsupported, []);
+  const expected = fixture.referenceAlpha.flat();
+  assert.equal(expected.length, result.width * result.height);
+  let changed = 0, photoshopVisibleMissing = 0, rasterizerOnly = 0, absoluteError = 0, maxError = 0;
+  for (let i = 0; i < expected.length; i++) {
+    const actual = result.data[i * 4 + 3], reference = expected[i], delta = actual - reference;
+    if (delta !== 0) changed++;
+    if (reference > 0 && actual === 0) photoshopVisibleMissing++;
+    if (reference === 0 && actual > 0) rasterizerOnly++;
+    absoluteError += Math.abs(delta); maxError = Math.max(maxError, Math.abs(delta));
+  }
+  const meanAbsoluteAlphaError = absoluteError / expected.length;
+  assert.ok(changed <= 100, `changed alpha pixels: ${changed}`);
+  assert.ok(photoshopVisibleMissing <= 8, `Photoshop-visible pixels missing: ${photoshopVisibleMissing}`);
+  assert.ok(rasterizerOnly <= 2, `rasterizer-only pixels: ${rasterizerOnly}`);
+  assert.ok(meanAbsoluteAlphaError <= 1.5, `mean alpha error: ${meanAbsoluteAlphaError}`);
+  assert.ok(maxError <= 110, `maximum alpha error: ${maxError}`);
+});
