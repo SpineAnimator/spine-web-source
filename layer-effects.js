@@ -148,8 +148,9 @@
     // Reserve transparent padding before rasterization so outside/center strokes
     // are not clipped at the source layer's original pixel bounds.
     let pad=0;
-    for(const raw of (effects?.stroke ? (Array.isArray(effects.stroke)?effects.stroke:[effects.stroke]) : [])){
-      if(!active(raw)||!['outside','center'].includes(raw.position))continue;
+    for(const raw of (effects?.disabled===true||!effects?.stroke ? [] : (Array.isArray(effects.stroke)?effects.stroke:[effects.stroke]))){
+      if(!active(raw)||!['outside','center'].includes(raw.position)||raw.fillType!=='color'||raw.blendMode!=='normal'||raw.overprint===true)continue;
+      if(!raw.color||![raw.color.r,raw.color.g,raw.color.b].every(Number.isFinite)||!Number.isFinite(raw.opacity)||raw.opacity<=0)continue;
       try{pad=Math.max(pad,Math.ceil(raw.position==='center'?strokeWidth(raw)/2:strokeWidth(raw)));}catch(_){}
     }
     if(pad>0){
