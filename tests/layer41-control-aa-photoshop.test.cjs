@@ -62,6 +62,8 @@ test('ag-psd and stroke rasterizer match an independent Photoshop antialiased el
     maxError = Math.max(maxError, Math.abs(delta));
   }
   const meanAbsoluteAlphaError = absoluteError / expected.length;
+  const photoshopCorrespondence = 100 * (1 - meanAbsoluteAlphaError / 255);
+  assert.ok(photoshopCorrespondence >= 95, `Photoshop correspondence score: ${photoshopCorrespondence.toFixed(3)}%`);
   assert.ok(changed <= fixture.tolerance.changedAlphaPixels, `changed alpha pixels: ${changed}`);
   assert.ok(photoshopVisibleMissing <= fixture.tolerance.photoshopVisibleMissing, `Photoshop-visible pixels missing: ${photoshopVisibleMissing}`);
   assert.ok(rasterizerOnly <= fixture.tolerance.rasterizerOnly, `rasterizer-only pixels: ${rasterizerOnly}`);
