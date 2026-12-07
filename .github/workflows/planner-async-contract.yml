@@ -40,4 +40,4 @@ jobs:
         with:
           node-version: '22'
       - name: Run async planner contract tests
-        run: node --test tests/planner-client.test.cjs tests/animation-coverage.test.cjs
+        run: node --test tests/planner-client.test.cjs tests/animation-coverage.test.cjs tests/source-composition.test.cjs
