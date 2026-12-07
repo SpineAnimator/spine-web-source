@@ -12,14 +12,10 @@ on:
       - 'animation-coverage.js'
       - 'source-composition.js'
       - 'layer-effects.js'
-      - 'source-composition.js'
-      - 'layer-effects.js'
       - 'app.js'
       - 'index.html'
       - 'tests/planner-client.test.cjs'
       - 'tests/animation-coverage.test.cjs'
-      - 'tests/source-composition.test.cjs'
-      - 'tests/layer-effects.test.cjs'
       - 'tests/source-composition.test.cjs'
       - 'tests/layer-effects.test.cjs'
       - '.github/workflows/planner-async-contract.yml'
@@ -28,10 +24,14 @@ on:
     paths:
       - 'planner-client.js'
       - 'animation-coverage.js'
+      - 'source-composition.js'
+      - 'layer-effects.js'
       - 'app.js'
       - 'index.html'
       - 'tests/planner-client.test.cjs'
       - 'tests/animation-coverage.test.cjs'
+      - 'tests/source-composition.test.cjs'
+      - 'tests/layer-effects.test.cjs'
       - '.github/workflows/planner-async-contract.yml'
 
 permissions:
@@ -46,5 +46,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Run async planner contract tests
+      - name: Run async planner and PSD layer-effect tests
         run: node --test tests/planner-client.test.cjs tests/animation-coverage.test.cjs tests/source-composition.test.cjs tests/layer-effects.test.cjs
