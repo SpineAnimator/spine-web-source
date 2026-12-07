@@ -240,6 +240,6 @@ test('keeps antialiased source coverage when expanding an outside stroke',()=>{
     size:{units:'Pixels',value:5},opacity:1,color:{r:0,g:0,b:0}
   }]}});
   const alpha=(x,y)=>result.data[(y*result.width+x)*4+3];
-  assert.ok(alpha(4,4)>0,'subpixel stroke coverage from an antialiased source contour must survive');
+  assert.ok(alpha(5,4)>=32,'measurable subpixel stroke coverage from an antialiased source contour must survive');
   assert.deepEqual(result.unsupported,[]);
 });
