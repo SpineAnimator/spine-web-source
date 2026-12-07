@@ -31,3 +31,18 @@ test('tolerates small anti-aliasing differences without hiding structural losses
   }
   assert.equal(compareRGBA(reference,candidate).equivalent,true);
 });
+
+test('reports the exact source layers carrying Photoshop effects and masks',()=>{
+  const {describeLayerEffects}=require('../source-composition.js');
+  const summary=describeLayerEffects([
+    {id:'Layer_41',name:'Layer 41',effects:['gradientOverlay','bevel'],masks:[]},
+    {id:'button',name:'Rounded Rectangle 1 copy',effects:['stroke','solidFill'],masks:['vectorMask']},
+    {id:'rays',name:'Layer 22 copy 4',effects:[],masks:['userMask']},
+    {id:'stars',name:'Layer 24',effects:[],masks:[]}
+  ]);
+  assert.deepEqual(summary,[
+    'Layer 41 [effects: gradientOverlay, bevel]',
+    'Rounded Rectangle 1 copy [effects: stroke, solidFill; masks: vectorMask]',
+    'Layer 22 copy 4 [masks: userMask]'
+  ]);
+});
