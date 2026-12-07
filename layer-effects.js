@@ -61,7 +61,7 @@
       const c=effect.color;
       if(!c||![c.r,c.g,c.b].every(Number.isFinite))throw new Error('solidFill requires RGB color');
       for(let p=0;p<data.length;p+=4){
-        const a=data[p+3]/255*opacity;
+        const a=opacity;
         if(a===0)continue;
         data[p]=Math.round(c.r*a+data[p]*(1-a));
         data[p+1]=Math.round(c.g*a+data[p+1]*(1-a));
@@ -80,7 +80,7 @@
       const p=(y*width+x)*4,baseAlpha=data[p+3]/255;
       if(baseAlpha===0)continue;
       const t=gradientPosition(x,y,width,height,effect),c=colorAt(colors,t);
-      const a=baseAlpha*opacity*clamp(stopValue(alphas,t,'opacity',1));
+      const a=opacity*clamp(stopValue(alphas,t,'opacity',1));
       data[p]=Math.round(c.r*a+data[p]*(1-a));
       data[p+1]=Math.round(c.g*a+data[p+1]*(1-a));
       data[p+2]=Math.round(c.b*a+data[p+2]*(1-a));
