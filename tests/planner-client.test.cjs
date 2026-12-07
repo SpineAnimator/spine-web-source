@@ -1,0 +1,106 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const client=require('../planner-client.js');
+
+const BASE='https://spine-plan-api.spine-animator-f8692224.workers.dev';
+const JOB_ID='00000000-0000-4000-8000-000000000001';
+const REQUEST_ID='00000000-0000-4000-8000-000000000002';
+const plan={scene:{nodes:[{id:'fruit',asset:'cherry'}],drawOrder:['fruit'],clips:[{id:'move',duration:1,tracks:[]}]},
+  validation:{initialPosePreserved:true,drawOrderPreserved:true,sourceLayers:1}};
+
+function response(body,status=200){
+  return{response:{status},bytes:new TextEncoder().encode(JSON.stringify(body)).buffer};
+}
+
+test('planner submits one idempotent async job and polls until its plan is complete',async()=>{
+  const calls=[];let statusReads=0;
+  const result=await client.fetchPlannerWithRetry('{"image":"data:image/png;base64,AA==","layers":[]}',{
+    baseUrl:BASE,requestId:REQUEST_ID,pollIntervalMs:0,sleep:async()=>{},
+    fetchLimited:async(url,init,limit,stage,timeout)=>{
+      calls.push({url,init,limit,stage,timeout});
+      if(url===BASE+'/api/plan-async'){
+        assert.equal(init.method,'POST');
+        assert.equal(init.headers['X-Request-ID'],REQUEST_ID);
+        assert.equal(init.headers['content-type'],'application/json');
+        assert.equal(timeout,15000);
+        return response({jobId:JOB_ID,status:'queued'},202);
+      }
+      assert.equal(url,BASE+'/api/plan-status?id='+JOB_ID);
+      assert.equal(init.method,'GET');
+      statusReads++;
+      return statusReads===1?response({status:'running'}):response({status:'complete',plan});
+    }
+  });
+  assert.equal(calls.filter(x=>x.init.method==='POST').length,1);
+  assert.equal(statusReads,2);
+  assert.equal(result.jobId,JOB_ID);
+  assert.equal(result.requestId,REQUEST_ID);
+  assert.deepEqual(JSON.parse(new TextDecoder().decode(result.bytes)),plan);
+});
+
+test('a transient submit timeout retries with the same idempotency key',async()=>{
+  const requestIds=[];let submits=0;
+  const result=await client.fetchPlannerWithRetry('{}',{
+    baseUrl:BASE,requestId:REQUEST_ID,pollIntervalMs:0,sleep:async()=>{},
+    fetchLimited:async(url,init)=>{
+      if(url.endsWith('/api/plan-async')){
+        submits++;requestIds.push(init.headers['X-Request-ID']);
+        if(submits===1){const e=Error('AI planner: HTTP 504');e.status=504;throw e;}
+        return response({jobId:JOB_ID,status:'queued'},202);
+      }
+      return response({status:'complete',plan});
+    }
+  });
+  assert.equal(submits,2);
+  assert.deepEqual(requestIds,[REQUEST_ID,REQUEST_ID]);
+  assert.equal(result.jobId,JOB_ID);
+});
+
+test('transient status failures do not resubmit a queued planning job',async()=>{
+  let submits=0,statusReads=0;
+  const result=await client.fetchPlannerWithRetry('{}',{
+    baseUrl:BASE,requestId:REQUEST_ID,pollIntervalMs:0,sleep:async()=>{},
+    fetchLimited:async(url)=>{
+      if(url.endsWith('/api/plan-async')){submits++;return response({jobId:JOB_ID,status:'queued'},202);}
+      statusReads++;
+      if(statusReads===1){const e=Error('status HTTP 504');e.status=504;throw e;}
+      return response({status:'complete',plan});
+    }
+  });
+  assert.equal(submits,1);
+  assert.equal(statusReads,2);
+  assert.equal(result.jobId,JOB_ID);
+});
+
+test('terminal async job failure is surfaced without another submit',async()=>{
+  let submits=0;
+  await assert.rejects(client.fetchPlannerWithRetry('{}',{
+    baseUrl:BASE,requestId:REQUEST_ID,pollIntervalMs:0,sleep:async()=>{},
+    fetchLimited:async(url)=>{
+      if(url.endsWith('/api/plan-async')){submits++;return response({jobId:JOB_ID,status:'queued'},202);}
+      return response({status:'failed',error:{message:'Visual Model provider unavailable'}});
+    }
+  }),/Visual Model provider unavailable/);
+  assert.equal(submits,1);
+});
+
+test('malformed job receipts fail closed',async()=>{
+  await assert.rejects(client.fetchPlannerWithRetry('{}',{
+    baseUrl:BASE,requestId:REQUEST_ID,pollIntervalMs:0,sleep:async()=>{},
+    fetchLimited:async()=>response({jobId:'not-a-uuid',status:'queued'},202)
+  }),/invalid async job receipt/i);
+});
+
+test('planner deadline expires without resubmitting the accepted job',async()=>{
+  let now=0,submits=0,statusReads=0;
+  await assert.rejects(client.fetchPlannerWithRetry('{}',{
+    baseUrl:BASE,requestId:REQUEST_ID,timeoutMs:1000,pollIntervalMs:500,
+    now:()=>now,sleep:async(ms)=>{now+=ms;},
+    fetchLimited:async(url)=>{
+      if(url.endsWith('/api/plan-async')){submits++;return response({jobId:JOB_ID,status:'queued'},202);}
+      statusReads++;return response({status:'running'});
+    }
+  }),/planning job .* exceeded/i);
+  assert.equal(submits,1);
+  assert.equal(statusReads,1);
+});
