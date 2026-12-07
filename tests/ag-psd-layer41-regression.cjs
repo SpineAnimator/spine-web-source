@@ -61,7 +61,7 @@ assert.equal(String(stroke.position || stroke.style || '').toLowerCase(), 'outsi
 assert.equal(String(stroke.fillType || stroke.type || 'color').toLowerCase(), 'color',
   'Layer 41 stroke must remain a solid-color stroke');
 assert.equal(Number(stroke.size ?? stroke.width), 5, 'Layer 41 stroke width must be 5 px');
-assert.equal(Number(stroke.opacity ?? 100), 100, 'Layer 41 stroke opacity must be 100%');
+assert.equal(Number(stroke.opacity), 1, 'Layer 41 stroke opacity must be normalized to 1 (100%)');
 assert.equal(String(stroke.blendMode || 'normal').toLowerCase(), 'normal',
   'Layer 41 stroke blend mode must be normal');
 assert.equal(Number(channel(rgb.r, 0)), 0, 'Layer 41 stroke red channel must be 0');
@@ -77,6 +77,6 @@ console.log(JSON.stringify({
   parser: 'ag-psd@14.5.2',
   layer: 'Layer 41',
   sourceSha256: actualHash,
-  stroke: { position: 'outside', color: '#000000', blendMode: 'normal', opacity: 100, widthPx: 5 },
+  stroke: { position: 'outside', color: '#000000', blendMode: 'normal', opacity: 1, widthPx: 5 },
   sourceUnchanged: true,
 }, null, 2));
