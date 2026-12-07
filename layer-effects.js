@@ -95,9 +95,10 @@
   function alphaMorphology(data,width,height,radius,dilate){
     const out=new Uint8Array(width*height);
     if(dilate){
-      // Keep full coverage through the requested radius, then use a narrow
-      // fractional fringe to approximate Photoshop's antialiased outer edge.
-      const antialiasWidth=0.25;
+      // Photoshop's outside stroke uses a fractional half-pixel edge band.
+      // Gamma shaping approximates its coverage ramp; sub-14 alpha speckles
+      // are suppressed to avoid isolated pixels beyond the visible contour.
+      const antialiasWidth=0.5;
       const r=Math.ceil(radius+antialiasWidth);
       for(let y=0;y<height;y++)for(let x=0;x<width;x++){
         let value=0;
@@ -108,7 +109,8 @@
           if(xx<0||yy<0||xx>=width||yy>=height)continue;
           const source=data[(yy*width+xx)*4+3];
           const coverage=clamp((radius+antialiasWidth-distance)/antialiasWidth);
-          value=Math.max(value,Math.round(source*Math.pow(coverage,0.75)));
+          const candidate=Math.round(source*Math.pow(coverage,1.5));
+          value=Math.max(value,candidate<14?0:candidate);
           if(value===255)break;
         }
         out[y*width+x]=value;
