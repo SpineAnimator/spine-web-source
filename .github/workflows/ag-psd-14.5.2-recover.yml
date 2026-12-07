@@ -4,25 +4,31 @@ on:
   push:
     branches:
       - feat/ag-psd-14.5.2-smoo-controlled-build
+    paths:
+      - ".github/workflows/ag-psd-14.5.2-recover.yml"
+      - "scripts/patch-ag-psd-14.5.2.mjs"
+      - "tests/ag-psd-patch-anchors.test.mjs"
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   actions: write
 
 jobs:
-  inspect:
+  patch-and-package:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
           ref: feat/ag-psd-14.5.2-smoo-controlled-build
+      - name: Verify fail-closed patch tests
+        run: node tests/ag-psd-patch-anchors.test.mjs
       - name: Acquire and verify exact npm archive
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p evidence package
+          mkdir -p evidence package vendor/ag-psd-14.5.2
           curl --fail --location --retry 3 --retry-all-errors \
             https://registry.npmjs.org/ag-psd/-/ag-psd-14.5.2.tgz \
             --output evidence/ag-psd-14.5.2.tgz
@@ -32,38 +38,45 @@ jobs:
           (cd evidence && sha256sum --check ag-psd-14.5.2.tgz.sha256)
           tar -xzf evidence/ag-psd-14.5.2.tgz -C package
           node -e "const p=require('./package/package/package.json'); if(p.name!=='ag-psd'||p.version!=='14.5.2') process.exit(1); console.log(p.name+'@'+p.version)"
-      - name: Inspect exact patch anchors
+      - name: Apply exact Smoo patch with anchor assertions
+        run: node scripts/patch-ag-psd-14.5.2.mjs package/package
+      - name: Verify patched package and create local browser bundle
         shell: bash
         run: |
           set -euo pipefail
-          for f in package/package/dist/descriptor.js package/package/dist/bundle.js package/package/dist/psd.d.ts; do
-            test -s "$f"
-            echo "===== $f ====="
-            grep -n -C 5 -E 'gradientInterpolationMethodType|perceptual|classic|InterpolationMethod|smooth|Smoo' "$f" | head -160 || true
-          done
-          cp package/package/dist/descriptor.js evidence/
-          cp package/package/dist/bundle.js evidence/
-          cp package/package/dist/psd.d.ts evidence/
-          node - <<'NODE'
-          const fs=require('fs');
-          const files=['descriptor.js','bundle.js','psd.d.ts'];
-          const report={};
-          for(const file of files){
-            const s=fs.readFileSync('evidence/'+file,'utf8');
-            report[file]={
-              bytes:Buffer.byteLength(s),
-              smoothLiteral:(s.match(/smooth/g)||[]).length,
-              smooLiteral:(s.match(/Smoo/g)||[]).length,
-              enumName:(s.match(/gradientInterpolationMethodType/g)||[]).length,
-              interpolationType:(s.match(/InterpolationMethod/g)||[]).length
-            };
+          test -s package/package/dist/bundle.js
+          grep -Fq "smooth: 'Smoo'" package/package/dist/bundle.js
+          grep -Fq "'linear' | 'smooth'" package/package/dist/psd.d.ts
+          cp package/package/dist/bundle.js vendor/ag-psd-14.5.2/bundle.js
+          cp package/package/dist/descriptor.js vendor/ag-psd-14.5.2/descriptor.js
+          cp package/package/dist/psd.d.ts vendor/ag-psd-14.5.2/psd.d.ts
+          BUNDLE_SHA="$(sha256sum vendor/ag-psd-14.5.2/bundle.js | cut -d' ' -f1)"
+          cat > vendor/ag-psd-14.5.2/manifest.json <<EOF
+          {
+            "package": "ag-psd",
+            "version": "14.5.2",
+            "sourceTarballSha256": "b14627df013f735c8560c01ba8539cc4ee940b231bd0aa5a5353e0da11a26244",
+            "bundleSha256": "$BUNDLE_SHA",
+            "patch": "Smoo -> smooth interpolation mapping",
+            "source": "npm registry tarball",
+            "status": "patched-bundle-built; original-PSD-regression-pending; photoshop-pixel-diff-pending"
           }
-          fs.writeFileSync('evidence/anchor-report.json',JSON.stringify(report,null,2)+'\n');
-          console.log(JSON.stringify(report,null,2));
-          NODE
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ag-psd-14.5.2-anchor-evidence
-          path: evidence/
-          if-no-files-found: error
-          retention-days: 14
+          EOF
+          printf '%s  %s\n' "$BUNDLE_SHA" "bundle.js" > vendor/ag-psd-14.5.2/bundle.js.sha256
+          cp evidence/ag-psd-14.5.2.tgz.sha256 vendor/ag-psd-14.5.2/source-tarball.sha256
+          node -e "const fs=require('fs'); const b=fs.readFileSync('vendor/ag-psd-14.5.2/bundle.js'); if(b.length<500000) process.exit(1); console.log('bundle bytes='+b.length)"
+      - name: Commit versioned local bundle to isolated branch
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add vendor/ag-psd-14.5.2
+          if git diff --cached --quiet; then
+            echo "No bundle changes to commit"
+          else
+            git commit -m "build: add patched local ag-psd 14.5.2 bundle"
+            git push origin HEAD:feat/ag-psd-14.5.2-smoo-controlled-build
+          fi
