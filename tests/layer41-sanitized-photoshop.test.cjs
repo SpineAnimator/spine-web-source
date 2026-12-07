@@ -39,6 +39,8 @@ test('ag-psd FrFX compatibility and rasterizer stay within the Photoshop sanitiz
     absoluteError += Math.abs(delta); maxError = Math.max(maxError, Math.abs(delta));
   }
   const meanAbsoluteAlphaError = absoluteError / expected.length;
+  const photoshopCorrespondence = 100 * (1 - meanAbsoluteAlphaError / 255);
+  assert.ok(photoshopCorrespondence >= 95, `Photoshop correspondence score: ${photoshopCorrespondence.toFixed(3)}%`);
   assert.ok(changed <= 40, `changed alpha pixels: ${changed}`);
   assert.ok(photoshopVisibleMissing <= 30, `Photoshop-visible pixels missing: ${photoshopVisibleMissing}`);
   assert.ok(rasterizerOnly <= 10, `rasterizer-only pixels: ${rasterizerOnly}`);
