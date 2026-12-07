@@ -1,0 +1,44 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {rasterizeLayerEffects}=require('../layer-effects.js');
+
+test('rasterizes an enabled solid fill over source alpha without changing geometry',()=>{
+  const input=new Uint8ClampedArray([20,40,60,255,80,100,120,128,1,2,3,0]);
+  const result=rasterizeLayerEffects({width:3,height:1,data:input,effects:{solidFill:[{enabled:true,opacity:1,blendMode:'normal',color:{r:10,g:200,b:30}}]}});
+  assert.deepEqual(Array.from(result.data),[10,200,30,255,10,200,30,128,1,2,3,0]);
+  assert.deepEqual(result.applied,['solidFill']);
+  assert.deepEqual(result.unsupported,[]);
+});
+
+test('rasterizes a linear gradient overlay using normalized ag-psd stops and preserves alpha',()=>{
+  const input=new Uint8ClampedArray([1,2,3,255,4,5,6,128,7,8,9,0]);
+  const result=rasterizeLayerEffects({width:3,height:1,data:input,effects:{gradientOverlay:[{
+    enabled:true,opacity:1,blendMode:'normal',type:'linear',angle:0,scale:100,reverse:false,
+    gradient:{type:'solid',colorStops:[
+      {location:0,midpoint:0.5,color:{r:0,g:0,b:0}},
+      {location:1,midpoint:0.5,color:{r:200,g:100,b:50}}
+    ],opacityStops:[{location:0,midpoint:0.5,opacity:1},{location:1,midpoint:0.5,opacity:1}]}
+  }]}});
+  assert.deepEqual(Array.from(result.data),[0,0,0,255,100,50,25,128,7,8,9,0]);
+  assert.deepEqual(result.applied,['gradientOverlay']);
+  assert.deepEqual(result.unsupported,[]);
+});
+
+test('does not silently approximate unsupported active effects or blend modes',()=>{
+  const input=new Uint8ClampedArray([20,40,60,255]);
+  const result=rasterizeLayerEffects({width:1,height:1,data:input,effects:{
+    gradientOverlay:[{enabled:true,blendMode:'multiply',type:'radial'}],
+    bevel:{enabled:true},dropShadow:[{enabled:false}]
+  }});
+  assert.deepEqual(Array.from(result.data),Array.from(input));
+  assert.deepEqual(result.applied,[]);
+  assert.deepEqual(result.unsupported,['gradientOverlay[0]: blendMode=multiply; type=radial; gradient type=missing','bevel']);
+});
+
+test('ignores disabled effects and returns an independent pixel buffer',()=>{
+  const input=new Uint8ClampedArray([20,40,60,255]);
+  const result=rasterizeLayerEffects({width:1,height:1,data:input,effects:{solidFill:[{enabled:false,color:{r:255,g:0,b:0}}]}});
+  assert.deepEqual(Array.from(result.data),Array.from(input));
+  assert.notEqual(result.data,input);
+  assert.deepEqual(result.unsupported,[]);
+});
