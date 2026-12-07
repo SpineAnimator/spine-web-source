@@ -66,6 +66,14 @@ test('rejects celebration plans without an animated effects role',()=>{
   assert.throws(()=>validateAnimationCoverage(p,source,'create win animation'),/effects role/i);
 });
 
+
+test('rejects opacity keys outside the normalized 0..1 range',()=>{
+  const p=plan({moving:['title','rays','stars','button-frame','button-label']});
+  p.scene.clips[0].tracks[0].property='opacity';
+  p.scene.clips[0].tracks[0].keys[1].value=2;
+  assert.throws(()=>validateAnimationCoverage(p,source,'create win animation'),/opacity keys must be 0\\.\\.1/);
+});
+
 test('ordinary motion requests do not require celebration-specific roles',()=>{
   const ordinarySource={layers:[{id:'character'},{id:'background'}]};
   const ordinaryPlan={
