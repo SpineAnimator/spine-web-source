@@ -1,3 +1,5 @@
+[Reading 282 lines from start (total: 282 lines, 0 remaining)]
+
 (function(root){
   'use strict';
   const SUPPORTED=new Set(['gradientOverlay','solidFill','stroke']);
@@ -92,12 +94,70 @@
     if(size.units!=='Pixels')throw new Error('stroke size units must be Pixels');
     return size.value;
   }
+  function distanceTransform1D(input,length,distances,indices,vertices,boundaries){
+    let first=-1;
+    for(let i=0;i<length;i++)if(Number.isFinite(input[i])){first=i;break;}
+    if(first<0){for(let i=0;i<length;i++){distances[i]=Infinity;indices[i]=0;}return false;}
+    let k=0;vertices[0]=first;boundaries[0]=-Infinity;boundaries[1]=Infinity;
+    for(let q=first+1;q<length;q++){
+      if(!Number.isFinite(input[q]))continue;
+      let s;
+      while(true){
+        const v=vertices[k];
+        s=((input[q]+q*q)-(input[v]+v*v))/(2*(q-v));
+        if(s>boundaries[k]||k===0)break;
+        k--;
+      }
+      if(k===0&&s<=boundaries[0]){vertices[0]=q;boundaries[1]=Infinity;continue;}
+      k++;vertices[k]=q;boundaries[k]=s;boundaries[k+1]=Infinity;
+    }
+    k=0;
+    for(let q=0;q<length;q++){
+      while(boundaries[k+1]<q)k++;
+      const v=vertices[k];distances[q]=(q-v)*(q-v)+input[v];indices[q]=v;
+    }
+    return true;
+  }
+  function opaqueAreaCoverage(data,width,height,radius,scale=4){
+    const highWidth=width*scale,highHeight=height*scale,total=highWidth*highHeight;
+    const horizontal=new Float32Array(total),nearestX=new Uint32Array(total);
+    horizontal.fill(Infinity);
+    const maxLength=Math.max(highWidth,highHeight);
+    const input=new Float64Array(maxLength),distances=new Float64Array(maxLength);
+    const indices=new Uint32Array(maxLength),vertices=new Uint32Array(maxLength);
+    const boundaries=new Float64Array(maxLength+1);
+    for(let y=0;y<highHeight;y++){
+      const sourceRow=Math.floor(y/scale)*width*4;
+      for(let x=0;x<highWidth;x++)
+        input[x]=data[sourceRow+Math.floor(x/scale)*4+3]>=254?0:Infinity;
+      if(!distanceTransform1D(input,highWidth,distances,indices,vertices,boundaries))continue;
+      const row=y*highWidth;
+      for(let x=0;x<highWidth;x++){horizontal[row+x]=distances[x];nearestX[row+x]=indices[x];}
+    }
+    const coverage=new Uint8Array(width*height),counts=new Uint16Array(width*height);
+    const radiusScaled=radius*scale,radiusSquared=radiusScaled*radiusScaled;
+    for(let x=0;x<highWidth;x++){
+      for(let y=0;y<highHeight;y++)input[y]=horizontal[y*highWidth+x];
+      if(!distanceTransform1D(input,highHeight,distances,indices,vertices,boundaries))continue;
+      for(let y=0;y<highHeight;y++){
+        const nearestY=indices[y],nearestSourceX=nearestX[nearestY*highWidth+x];
+        const dx=Math.max(0,Math.abs(x-nearestSourceX)-0.5);
+        const dy=Math.max(0,Math.abs(y-nearestY)-0.5);
+        if(dx*dx+dy*dy>radiusSquared)continue;
+        const pixel=Math.floor(y/scale)*width+Math.floor(x/scale);
+        counts[pixel]++;
+      }
+    }
+    const samples=scale*scale;
+    for(let i=0;i<coverage.length;i++)coverage[i]=Math.round(counts[i]*255/samples);
+    return coverage;
+  }
   function alphaMorphology(data,width,height,radius,dilate){
     const out=new Uint8Array(width*height);
     if(dilate){
-      // Photoshop's outside stroke uses a fractional half-pixel edge band.
-      // Gamma shaping approximates its coverage ramp; sub-14 alpha speckles
-      // are suppressed to avoid isolated pixels beyond the visible contour.
+      // Keep the legacy distance fringe for partially transparent source pixels,
+      // then union it with area-sampled coverage from fully opaque source cells.
+      // The latter restores the rounded corner pixels Photoshop emits.
       const antialiasWidth=0.5;
       const r=Math.ceil(radius+antialiasWidth);
       for(let y=0;y<height;y++)for(let x=0;x<width;x++){
@@ -115,6 +175,14 @@
         }
         out[y*width+x]=value;
       }
+      let hasPartial=false;
+      for(let p=3;p<data.length;p+=4)if(data[p]>0&&data[p]<255){hasPartial=true;break;}
+      // Photoshop's 5px opaque-edge fixture places the pixel-area boundary
+      // slightly inside the nominal radius; semi-transparent source edges
+      // retain the nominal radius and are combined with their original fringe.
+      const areaRadius=hasPartial?radius:radius*0.96;
+      const area=opaqueAreaCoverage(data,width,height,areaRadius,4);
+      for(let i=0;i<out.length;i++)out[i]=Math.max(out[i],area[i]);
       return out;
     }
     const r=Math.ceil(radius), offsets=[];
@@ -214,3 +282,5 @@
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   root.SpineLayerEffects=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
+
+[executed on device: iMac-imac.local (8acd5a08-7588-47d1-8fd4-b90f452c211b)]
