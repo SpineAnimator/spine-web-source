@@ -1,6 +1,6 @@
 (function(root){
   'use strict';
-  const SUPPORTED=new Set(['gradientOverlay','solidFill']);
+  const SUPPORTED=new Set(['gradientOverlay','solidFill','stroke']);
   function finite(value,fallback){return Number.isFinite(value)?value:fallback;}
   function clamp(value,min=0,max=1){return Math.max(min,Math.min(max,value));}
   function active(effect){return effect&&effect.enabled===true;}
@@ -86,6 +86,58 @@
       data[p+2]=Math.round(c.b*a+data[p+2]*(1-a));
     }
   }
+  function strokeWidth(effect){
+    const size=effect.size;
+    if(!size||!Number.isFinite(size.value)||size.value<0)throw new Error('stroke requires a non-negative size');
+    if(size.units!=='Pixels')throw new Error('stroke size units must be Pixels');
+    return size.value;
+  }
+  function alphaMorphology(data,width,height,radius,dilate){
+    const out=new Uint8Array(width*height);
+    const r=Math.ceil(radius), offsets=[];
+    for(let y=-r;y<=r;y++)for(let x=-r;x<=r;x++)
+      if(x*x+y*y<=radius*radius+1e-9)offsets.push([x,y]);
+    if(!offsets.length)offsets.push([0,0]);
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      let value=dilate?0:255;
+      for(const [dx,dy] of offsets){
+        const xx=x+dx,yy=y+dy;
+        const a=xx<0||yy<0||xx>=width||yy>=height?0:data[(yy*width+xx)*4+3];
+        value=dilate?Math.max(value,a):Math.min(value,a);
+        if((dilate&&value===255)||(!dilate&&value===0))break;
+      }
+      out[y*width+x]=value;
+    }
+    return out;
+  }
+  function applyStroke(data,width,height,effect){
+    const invalid=[];
+    if(effect.fillType!=='color')invalid.push('fillType='+(effect.fillType||'missing'));
+    if(effect.blendMode!=='normal')invalid.push('blendMode='+(effect.blendMode||'missing'));
+    if(!['inside','center','outside'].includes(effect.position))invalid.push('position='+(effect.position||'missing'));
+    if(effect.overprint===true)invalid.push('overprint=true');
+    if(invalid.length)throw new Error(invalid.join('; '));
+    const color=effect.color;
+    if(!color||![color.r,color.g,color.b].every(Number.isFinite))throw new Error('solid stroke requires RGB color');
+    const opacity=clamp(finite(effect.opacity,NaN));
+    if(!Number.isFinite(opacity))throw new Error('stroke opacity is required');
+    const widthPx=strokeWidth(effect);
+    if(widthPx===0||opacity===0)return;
+    const outsideRadius=effect.position==='outside'?widthPx:effect.position==='center'?widthPx/2:0;
+    const insideRadius=effect.position==='inside'?widthPx:effect.position==='center'?widthPx/2:0;
+    const dilated=outsideRadius?alphaMorphology(data,width,height,outsideRadius,true):null;
+    const eroded=insideRadius?alphaMorphology(data,width,height,insideRadius,false):null;
+    for(let p=0;p<data.length;p+=4){
+      const base=data[p+3],outside=dilated?Math.max(0,dilated[p/4]-base):0;
+      const inside=eroded?Math.max(0,base-eroded[p/4]):0;
+      const coverage=Math.max(outside,inside)/255*opacity;
+      if(coverage<=0)continue;
+      data[p]=Math.round(color.r*coverage+data[p]*(1-coverage));
+      data[p+1]=Math.round(color.g*coverage+data[p+1]*(1-coverage));
+      data[p+2]=Math.round(color.b*coverage+data[p+2]*(1-coverage));
+      if(outside>0)data[p+3]=Math.max(base,Math.round(base+outside*opacity));
+    }
+  }
   function rasterizeLayerEffects(input){
     const {width,height,effects}=input||{};
     if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||!input.data||input.data.length!==width*height*4)
@@ -100,7 +152,7 @@
         const effect=items[i];
         if(!active(effect))continue;
         if(!SUPPORTED.has(key)){unsupported.push(key+(Array.isArray(raw)?'['+i+']':''));continue;}
-        try{applyOverlay(data,width,height,effect,key);if(!applied.includes(key))applied.push(key);}
+        try{if(key==='stroke')applyStroke(data,width,height,effect);else applyOverlay(data,width,height,effect,key);if(!applied.includes(key))applied.push(key);}
         catch(error){unsupported.push(key+(Array.isArray(raw)?'['+i+']':'')+': '+String(error.message||error));}
       }
     }
