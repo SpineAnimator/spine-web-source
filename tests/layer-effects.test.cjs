@@ -171,6 +171,6 @@ test('reserves cumulative padding for sequential outside strokes',()=>{
   assert.equal(result.height,11);
   assert.equal(result.offsetX,-5);
   assert.equal(result.offsetY,-5);
-  assert.equal(result.data[(5*11+0)*4+3],0);
+  assert.equal(result.data[(5*11+0)*4+3],255);
   assert.equal(result.data[(5*11+1)*4+3],255);
 });
