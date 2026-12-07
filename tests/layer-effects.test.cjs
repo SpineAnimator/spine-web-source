@@ -42,3 +42,41 @@ test('ignores disabled effects and returns an independent pixel buffer',()=>{
   assert.notEqual(result.data,input);
   assert.deepEqual(result.unsupported,[]);
 });
+
+test('rasterizes a solid outside stroke from normalized ag-psd stroke[] data',()=>{
+  const input=new Uint8ClampedArray(5*5*4);
+  input[(2*5+2)*4+3]=255;
+  const result=rasterizeLayerEffects({width:5,height:5,data:input,effects:{stroke:[{
+    enabled:true,present:true,fillType:'color',blendMode:'normal',position:'outside',
+    size:{units:'Pixels',value:1},opacity:1,color:{r:0,g:0,b:0}
+  }]}});
+  assert.equal(result.data[(2*5+2)*4+3],255);
+  assert.equal(result.data[(2*5+1)*4+3],255);
+  assert.equal(result.data[(0*5+0)*4+3],0);
+  assert.deepEqual(result.applied,['stroke']);
+  assert.deepEqual(result.unsupported,[]);
+});
+test('rasterizes an inside stroke without expanding source alpha',()=>{
+  const input=new Uint8ClampedArray(5*5*4);
+  for(let y=1;y<4;y++)for(let x=1;x<4;x++)input[(y*5+x)*4+3]=255;
+  const result=rasterizeLayerEffects({width:5,height:5,data:input,effects:{stroke:[{
+    enabled:true,fillType:'color',blendMode:'normal',position:'inside',
+    size:{units:'Pixels',value:1},opacity:1,color:{r:255,g:0,b:0}
+  }]}});
+  assert.equal(result.data[(2*5+2)*4],0);
+  assert.equal(result.data[(1*5+1)*4],255);
+  assert.equal(result.data[(1*5+1)*4+3],255);
+  assert.equal(result.data[(0*5+0)*4+3],0);
+  assert.deepEqual(result.unsupported,[]);
+});
+test('keeps non-pixel, gradient, patterned and non-normal strokes fail-closed',()=>{
+  const input=new Uint8ClampedArray([20,40,60,255]);
+  const result=rasterizeLayerEffects({width:1,height:1,data:input,effects:{stroke:[
+    {enabled:true,fillType:'gradient',blendMode:'normal',position:'outside',size:{units:'Pixels',value:2},opacity:1,color:{r:0,g:0,b:0}},
+    {enabled:true,fillType:'color',blendMode:'multiply',position:'outside',size:{units:'Pixels',value:2},opacity:1,color:{r:0,g:0,b:0}},
+    {enabled:true,fillType:'color',blendMode:'normal',position:'outside',size:{units:'Points',value:2},opacity:1,color:{r:0,g:0,b:0}}
+  ]}});
+  assert.deepEqual(Array.from(result.data),Array.from(input));
+  assert.equal(result.unsupported.length,3);
+  assert.deepEqual(result.applied,[]);
+});
