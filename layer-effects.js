@@ -94,17 +94,38 @@
   }
   function alphaMorphology(data,width,height,radius,dilate){
     const out=new Uint8Array(width*height);
+    if(dilate){
+      // Keep full coverage through the requested radius, then use a narrow
+      // fractional fringe to approximate Photoshop's antialiased outer edge.
+      const antialiasWidth=0.25;
+      const r=Math.ceil(radius+antialiasWidth);
+      for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+        let value=0;
+        for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){
+          const distance=Math.hypot(dx,dy);
+          if(distance>radius+antialiasWidth)continue;
+          const xx=x+dx,yy=y+dy;
+          if(xx<0||yy<0||xx>=width||yy>=height)continue;
+          const source=data[(yy*width+xx)*4+3];
+          const coverage=clamp((radius+antialiasWidth-distance)/antialiasWidth);
+          value=Math.max(value,Math.round(source*coverage));
+          if(value===255)break;
+        }
+        out[y*width+x]=value;
+      }
+      return out;
+    }
     const r=Math.ceil(radius), offsets=[];
     for(let y=-r;y<=r;y++)for(let x=-r;x<=r;x++)
       if(x*x+y*y<=radius*radius+1e-9)offsets.push([x,y]);
     if(!offsets.length)offsets.push([0,0]);
     for(let y=0;y<height;y++)for(let x=0;x<width;x++){
-      let value=dilate?0:255;
+      let value=255;
       for(const [dx,dy] of offsets){
         const xx=x+dx,yy=y+dy;
         const a=xx<0||yy<0||xx>=width||yy>=height?0:data[(yy*width+xx)*4+3];
-        value=dilate?Math.max(value,a):Math.min(value,a);
-        if((dilate&&value===255)||(!dilate&&value===0))break;
+        value=Math.min(value,a);
+        if(value===0)break;
       }
       out[y*width+x]=value;
     }
