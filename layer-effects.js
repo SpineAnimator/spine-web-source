@@ -108,7 +108,7 @@
           if(xx<0||yy<0||xx>=width||yy>=height)continue;
           const source=data[(yy*width+xx)*4+3];
           const coverage=clamp((radius+antialiasWidth-distance)/antialiasWidth);
-          value=Math.max(value,Math.round(source*coverage));
+          value=Math.max(value,Math.round(source*Math.pow(coverage,0.75)));
           if(value===255)break;
         }
         out[y*width+x]=value;
