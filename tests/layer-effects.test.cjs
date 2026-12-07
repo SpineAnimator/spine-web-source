@@ -115,14 +115,15 @@ test('does not clip a 2px outside stroke around alpha touching the top-left PSD 
   assert.equal(result.offsetX,-2);
   assert.equal(result.offsetY,-2);
   const expected=[
-    '0010000',
     '0111000',
     '1111100',
+    '1111100',
+    '1111100',
     '0111000',
-    '0010000',
     '0000000',
     '0000000'
   ];
+  assert.equal(result.data[(0*7+1)*4+3],14,'the outer diagonal fringe is fractional');
   const actual=[];
   for(let y=0;y<7;y++){
     let row='';
@@ -173,4 +174,18 @@ test('reserves cumulative padding for sequential outside strokes',()=>{
   assert.equal(result.offsetY,-5);
   assert.equal(result.data[(5*11+0)*4+3],255);
   assert.equal(result.data[(5*11+1)*4+3],255);
+});
+
+test('outside stroke applies fractional alpha in the antialiased edge fringe',()=>{
+  const input=new Uint8ClampedArray(3*3*4);
+  input[(1*3+1)*4+3]=255;
+  const result=rasterizeLayerEffects({width:3,height:3,data:input,effects:{stroke:[{
+    enabled:true,fillType:'color',blendMode:'normal',position:'outside',
+    size:{units:'Pixels',value:1.875},opacity:1,color:{r:0,g:0,b:0}
+  }]}});
+  const alpha=(x,y)=>result.data[(y*result.width+x)*4+3];
+  assert.equal(alpha(5,3),128);
+  assert.equal(alpha(4,3),255);
+  assert.equal(alpha(6,3),0);
+  assert.deepEqual(result.unsupported,[]);
 });
