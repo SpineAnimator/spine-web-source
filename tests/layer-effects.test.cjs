@@ -123,7 +123,7 @@ test('does not clip a 2px outside stroke around alpha touching the top-left PSD 
     '0000000',
     '0000000'
   ];
-  assert.equal(result.data[(0*7+1)*4+3],14,'the outer diagonal fringe is fractional');
+  assert.equal(result.data[(0*7+1)*4+3],37,'the outer diagonal fringe uses gamma-shaped coverage');
   const actual=[];
   for(let y=0;y<7;y++){
     let row='';
