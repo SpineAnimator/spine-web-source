@@ -504,23 +504,27 @@
         if (layer.children && layer.children.length) { walk(layer, enabled, alpha); continue; }
         const original = canvasOf(layer.imageData || layer.canvas || layer);
         if (!original) continue;
-        const canvas = document.createElement('canvas');
-        canvas.width = original.width; canvas.height = original.height;
-        const context = canvas.getContext('2d');
-        context.globalAlpha = alpha; context.drawImage(original, 0, 0);
+        const sourceCanvas = document.createElement('canvas');
+        sourceCanvas.width = original.width; sourceCanvas.height = original.height;
+        const sourceContext = sourceCanvas.getContext('2d');
+        sourceContext.globalAlpha = alpha; sourceContext.drawImage(original, 0, 0);
         const effectRasterizer = window.SpineLayerEffects;
         if (!effectRasterizer?.rasterizeLayerEffects) throw Error('PSD layer-effect rasterizer failed to load');
         const effectResult = effectRasterizer.rasterizeLayerEffects({
-          width: canvas.width, height: canvas.height,
-          data: context.getImageData(0, 0, canvas.width, canvas.height).data,
+          width: sourceCanvas.width, height: sourceCanvas.height,
+          data: sourceContext.getImageData(0, 0, sourceCanvas.width, sourceCanvas.height).data,
           effects: layer.effects
         });
+        const canvas = document.createElement('canvas');
+        canvas.width = effectResult.width || sourceCanvas.width;
+        canvas.height = effectResult.height || sourceCanvas.height;
+        const context = canvas.getContext('2d');
         context.putImageData(new ImageData(effectResult.data, canvas.width, canvas.height), 0, 0);
         let id = String(layer.name || 'layer').replace(/[^\w.-]/g, '_').slice(0,70) || 'layer';
         const base = id; let suffix = 1;
         while (names.has(id)) id = base + '_' + suffix++;
         names.add(id);
-        const bounds = { x: Number(layer.left || 0), y: Number(layer.top || 0), width: canvas.width, height: canvas.height };
+        const bounds = { x: Number(layer.left || 0) + (effectResult.offsetX || 0), y: Number(layer.top || 0) + (effectResult.offsetY || 0), width: canvas.width, height: canvas.height };
         layers.push({ id, image: canvas.toDataURL('image/png'), bounds });
         const effects = effectResult.unsupported;
         const masks = ['mask', 'realMask', 'userMask', 'vectorMask', 'filterMask', 'filterEffectsMasks'].filter(key => layer[key]);
