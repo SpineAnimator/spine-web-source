@@ -36,6 +36,11 @@ function validateAnimationCoverage(plan, source, description = '') {
   for (const node of scene.nodes) {
     if (typeof node?.asset === 'string' && node.asset) nodeByAsset.set(node.asset, node.id);
   }
+  for (const clip of scene.clips || []) for (const track of clip?.tracks || []) {
+    if (track?.property === 'opacity' && (!Array.isArray(track.keys) || track.keys.some(key => !Number.isFinite(key?.value) || key.value < 0 || key.value > 1)))
+      throw new Error('opacity keys must be 0..1');
+  }
+
   const moving = movingTargets(scene);
   const assigned = new Set();
   const animatedLayerIds = [];
