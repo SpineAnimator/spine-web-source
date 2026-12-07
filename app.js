@@ -32,6 +32,8 @@
         error.status = response.status;
         error.remoteCode = String(remoteCode || '');
         error.cfRay = response.headers.get('cf-ray') || '';
+        const retryAfter = Number(response.headers.get('retry-after'));
+        error.retryAfterMs = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 0;
         throw error;
       }
       const expected = Number(response.headers.get('content-length'));
