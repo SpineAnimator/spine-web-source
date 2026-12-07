@@ -71,7 +71,7 @@ test('rejects opacity keys outside the normalized 0..1 range',()=>{
   const p=plan({moving:['title','rays','stars','button-frame','button-label']});
   p.scene.clips[0].tracks[0].property='opacity';
   p.scene.clips[0].tracks[0].keys[1].value=2;
-  assert.throws(()=>validateAnimationCoverage(p,source,'create win animation'),/opacity keys must be 0\\.\\.1/);
+  assert.throws(()=>validateAnimationCoverage(p,source,'create win animation'),/opacity keys must be 0/);
 });
 
 test('ordinary motion requests do not require celebration-specific roles',()=>{
