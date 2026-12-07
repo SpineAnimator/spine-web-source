@@ -9,7 +9,7 @@
   const TRANSIENT_HTTP=new Set([408,425,429,500,502,503,504]);
   const DEFAULT_TIMEOUT_MS=20*60*1000+30*1000;
   const DEFAULT_REQUEST_TIMEOUT_MS=15000;
-  const MAX_RESPONSE_BYTES=1024*1024;
+  const MAX_RESPONSE_BYTES=20*1024*1024;
 
   function transient(error){
     if(error?.remoteCode==='ANALYSIS_SCHEMA'||
@@ -75,7 +75,8 @@
       }catch(error){
         lastError=error;
         if(attempt>=maxAttempts||!transient(error)||now()>=deadline)throw error;
-        const delay=attempt===1?800:1600;
+        const delay=Number.isFinite(error?.retryAfterMs)&&error.retryAfterMs>0
+          ?Math.min(error.retryAfterMs,60000):(attempt===1?800:1600);
         notify('AI planner submit interrupted; retry '+(attempt+1)+'/'+maxAttempts+': '+
           String(error.message||error).slice(0,140));
         await sleep(Math.min(delay,Math.max(0,deadline-now())));
