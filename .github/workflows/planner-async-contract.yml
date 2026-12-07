@@ -22,6 +22,8 @@ on:
       - 'tests/ag-psd-frfx-compat.test.cjs'
       - 'tests/layer41-sanitized-photoshop.test.cjs'
       - 'tests/layer41-control-aa-photoshop.test.cjs'
+      - 'tests/layer41-diagonal-photoshop.test.cjs'
+      - 'tests/fixtures/layer41-diagonal-photoshop.json'
       - 'tests/fixtures/layer41-sanitized.psd'
       - 'tests/fixtures/layer41-sanitized-photoshop.json'
       - 'tests/fixtures/layer41-control-aa.psd'
@@ -66,4 +68,4 @@ jobs:
         with:
           node-version: '22'
       - name: Run async planner and PSD layer-effect tests
-        run: node --test tests/planner-client.test.cjs tests/animation-coverage.test.cjs tests/source-composition.test.cjs tests/layer-effects.test.cjs tests/ag-psd-frfx-compat.test.cjs tests/layer41-sanitized-photoshop.test.cjs tests/layer41-control-aa-photoshop.test.cjs
+        run: node --test tests/planner-client.test.cjs tests/animation-coverage.test.cjs tests/source-composition.test.cjs tests/layer-effects.test.cjs tests/ag-psd-frfx-compat.test.cjs tests/layer41-sanitized-photoshop.test.cjs tests/layer41-control-aa-photoshop.test.cjs tests/layer41-diagonal-photoshop.test.cjs
