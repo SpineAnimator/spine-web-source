@@ -18,7 +18,7 @@ test('rasterizes a linear gradient overlay using normalized ag-psd stops and pre
       {location:0,midpoint:0.5,color:{r:0,g:0,b:0}},
       {location:1,midpoint:0.5,color:{r:200,g:100,b:50}}
     ],opacityStops:[{location:0,midpoint:0.5,opacity:1},{location:1,midpoint:0.5,opacity:1}]}
-  }]}});
+  }] }});
   assert.deepEqual(Array.from(result.data),[0,0,0,255,100,50,25,128,7,8,9,0]);
   assert.deepEqual(result.applied,['gradientOverlay']);
   assert.deepEqual(result.unsupported,[]);
@@ -50,12 +50,17 @@ test('rasterizes a solid outside stroke from normalized ag-psd stroke[] data',()
     enabled:true,present:true,fillType:'color',blendMode:'normal',position:'outside',
     size:{units:'Pixels',value:1},opacity:1,color:{r:0,g:0,b:0}
   }]}});
-  assert.equal(result.data[(2*5+2)*4+3],255);
-  assert.equal(result.data[(2*5+1)*4+3],255);
-  assert.equal(result.data[(0*5+0)*4+3],0);
+  assert.equal(result.width,7);
+  assert.equal(result.height,7);
+  assert.equal(result.offsetX,-1);
+  assert.equal(result.offsetY,-1);
+  assert.equal(result.data[(3*7+3)*4+3],255);
+  assert.equal(result.data[(3*7+2)*4+3],255);
+  assert.equal(result.data[(0*7+0)*4+3],0);
   assert.deepEqual(result.applied,['stroke']);
   assert.deepEqual(result.unsupported,[]);
 });
+
 test('rasterizes an inside stroke without expanding source alpha',()=>{
   const input=new Uint8ClampedArray(5*5*4);
   for(let y=1;y<4;y++)for(let x=1;x<4;x++)input[(y*5+x)*4+3]=255;
@@ -69,6 +74,7 @@ test('rasterizes an inside stroke without expanding source alpha',()=>{
   assert.equal(result.data[(0*5+0)*4+3],0);
   assert.deepEqual(result.unsupported,[]);
 });
+
 test('keeps non-pixel, gradient, patterned and non-normal strokes fail-closed',()=>{
   const input=new Uint8ClampedArray([20,40,60,255]);
   const result=rasterizeLayerEffects({width:1,height:1,data:input,effects:{stroke:[
@@ -96,6 +102,37 @@ test('pads outside stroke pixels and returns the negative source-origin offset',
   assert.equal(result.data[(3*7+1)*4+3],255);
   assert.deepEqual(result.unsupported,[]);
 });
+
+test('does not clip a 2px outside stroke around alpha touching the top-left PSD edge',()=>{
+  const input=new Uint8ClampedArray(3*3*4);
+  input[3]=255;
+  const result=rasterizeLayerEffects({width:3,height:3,data:input,effects:{stroke:[{
+    enabled:true,fillType:'color',blendMode:'normal',position:'outside',
+    size:{units:'Pixels',value:2},opacity:1,color:{r:0,g:0,b:0}
+  }]}});
+  assert.equal(result.width,7);
+  assert.equal(result.height,7);
+  assert.equal(result.offsetX,-2);
+  assert.equal(result.offsetY,-2);
+  const expected=[
+    '0010000',
+    '0111000',
+    '1111100',
+    '0111000',
+    '0010000',
+    '0000000',
+    '0000000'
+  ];
+  const actual=[];
+  for(let y=0;y<7;y++){
+    let row='';
+    for(let x=0;x<7;x++)row+=result.data[(y*7+x)*4+3]>0?'1':'0';
+    actual.push(row);
+  }
+  assert.deepEqual(actual,expected);
+  assert.deepEqual(result.unsupported,[]);
+});
+
 test('keeps source geometry unchanged for inside-only stroke',()=>{
   const input=new Uint8ClampedArray(3*3*4);
   input[(1*3+1)*4+3]=255;
