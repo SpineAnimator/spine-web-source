@@ -104,3 +104,21 @@ test('planner deadline expires without resubmitting the accepted job',async()=>{
   assert.equal(submits,1);
   assert.equal(statusReads,1);
 });
+
+test('planner honors Retry-After on rate-limited async submission',async()=>{
+  const delays=[];let submits=0;
+  const result=await client.fetchPlannerWithRetry('{}',{
+    baseUrl:BASE,requestId:REQUEST_ID,pollIntervalMs:0,sleep:async(ms)=>{delays.push(ms);},
+    fetchLimited:async(url)=>{
+      if(url.endsWith('/api/plan-async')){
+        submits++;
+        if(submits===1){const e=Error('rate limited');e.status=429;e.retryAfterMs=60000;throw e;}
+        return response({jobId:JOB_ID,status:'queued'},202);
+      }
+      return response({status:'complete',plan});
+    }
+  });
+  assert.equal(submits,2);
+  assert.deepEqual(delays,[60000,0]);
+  assert.equal(result.jobId,JOB_ID);
+});
