@@ -46,3 +46,28 @@ test('reports the exact source layers carrying Photoshop effects and masks',()=>
     'Layer 22 copy 4 [masks: userMask]'
   ]);
 });
+
+
+test('blocks PSD layers with effects or masks until their pixels are rasterized',()=>{
+  const {inspectLayerRendering}=require('../source-composition.js');
+  const result=inspectLayerRendering([
+    {id:'title',name:'Title',effects:['gradientOverlay','bevel'],masks:[]},
+    {id:'rays',name:'Rays',effects:[],masks:['userMask']}
+  ]);
+  assert.equal(result.ready,false);
+  assert.deepEqual(result.blockedLayers,['Title [effects: gradientOverlay, bevel]','Rays [masks: userMask]']);
+});
+
+test('allows plain raster layers with no pending Photoshop rendering features',()=>{
+  const {inspectLayerRendering}=require('../source-composition.js');
+  const result=inspectLayerRendering([{id:'stars',name:'Stars',effects:[],masks:[]}]);
+  assert.equal(result.ready,true);
+  assert.deepEqual(result.blockedLayers,[]);
+});
+
+test('allows a styled layer only after the parser pipeline marks its rendering as baked',()=>{
+  const {inspectLayerRendering}=require('../source-composition.js');
+  const result=inspectLayerRendering([{id:'button',name:'Button',effects:['solidFill'],masks:[],renderingBaked:true}]);
+  assert.equal(result.ready,true);
+  assert.deepEqual(result.blockedLayers,[]);
+});
