@@ -153,7 +153,7 @@ try{
     "assert j['animations']['idle']['bones']['right']['rotate'][-1]['angle']==-25",
     "assert j['skins'][0]['attachments']['spacer']['partSpacer']['path']=='spacer'",
     "assert j['skins'][0]['attachments']['hotspot']['hotspot']['path']=='hotspot'",
-    "if mode=='source': assert j['slots'][0]['name']=='auto_mask_multi' and j['slots'][0]['bone']=='root'",
+    "assert mode!='source' or (j['slots'][0]['name']=='auto_mask_multi' and j['slots'][0]['bone']=='root')",
     "print('FIRST_MAKE_MASK_EXPORT_PASS',mode,generated,len(clips))"
   ].join("; ");
   execFileSync("python3",["-c",py,zipPath,livePages?"pages":"source"],{stdio:"inherit"});
