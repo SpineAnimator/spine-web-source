@@ -25,5 +25,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+      - name: Check browser app module syntax
+        run: node --input-type=module --check < Spine-Mask-Tool/app.js
       - name: Test Spine atlas region parser and matching
         run: node --test Spine-Mask-Tool/atlas.test.mjs
