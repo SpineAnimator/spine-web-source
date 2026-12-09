@@ -6,6 +6,11 @@ on:
     paths:
       - '.github/workflows/repeat-make-mask-live-e2e.yml'
       - 'Spine-Mask-Tool/tools/manual-multi-browser-e2e.mjs'
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/repeat-make-mask-live-e2e.yml'
+      - 'Spine-Mask-Tool/tools/manual-multi-browser-e2e.mjs'
   workflow_dispatch:
 
 permissions:
