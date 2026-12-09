@@ -274,7 +274,7 @@ body:not(.agent-mode) .toolbar h1{font-size:1.1rem}
       </div>
       <details class="helper"><summary>Export details</summary>
         <p>One <strong>clipping</strong> attachment is inserted before the selected region slot and ends at that slot. Existing bones, skins and animations are retained.</p>
-        <p>The Spine ZIP contains the alpha-protected second image; geometry JSON alone cannot hide connector pixels under an opaque texture. For image-only input, use JSON and image.png in the Spine images/ folder. A packed atlas sheet is not an individual region; binary .spine must be converted with licensed Spine Editor.</p>
+        <p>The Spine ZIP contains the alpha-protected second image; geometry JSON alone cannot hide connector pixels under an opaque texture. For image-only input, use JSON and image.png in the Spine images/ folder. A packed atlas is supported when its .atlas metadata and referenced page PNGs are included; binary .spine must be converted with licensed Spine Editor.</p>
       </details>
     </section>
   </div>
@@ -302,6 +302,6 @@ body:not(.agent-mode) .toolbar h1{font-size:1.1rem}
   <div class="status-line"><p id="status" class="status" role="status" aria-live="polite"></p><a id="linux-result-link" hidden download="spine-mask-linux-native.zip">Download Linux ZIP</a></div>
 </main>
 
-<script type="module" src="./app.js?v=repeated-make-mask-e2e-20261209"></script>
+<script type="module" src="./app.js?v=atlas-region-textures-20261209"></script>
 </body>
 </html>
