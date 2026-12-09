@@ -1,0 +1,29 @@
+name: Spine Mask atlas tests
+
+on:
+  push:
+    paths:
+      - "Spine-Mask-Tool/atlas.mjs"
+      - "Spine-Mask-Tool/atlas.test.mjs"
+      - "Spine-Mask-Tool/app.js"
+      - ".github/workflows/spine-mask-atlas-tests.yml"
+  pull_request:
+    paths:
+      - "Spine-Mask-Tool/atlas.mjs"
+      - "Spine-Mask-Tool/atlas.test.mjs"
+      - "Spine-Mask-Tool/app.js"
+      - ".github/workflows/spine-mask-atlas-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  atlas-parser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Test Spine atlas region parser and matching
+        run: node --test Spine-Mask-Tool/atlas.test.mjs
