@@ -953,13 +953,16 @@ export function parseSpineAtlas(source) {
 }
 
 export function findAtlasRegion(atlases, choice) {
-  const targets = [choice?.path, choice?.attachment].filter(Boolean).map(atlasWithoutExtension);
+  const exactPaths = [choice?.path].filter(Boolean).map(atlasWithoutExtension);
+  const attachmentNames = [choice?.attachment].filter(Boolean).map(atlasWithoutExtension);
+  const targets = [...exactPaths, ...attachmentNames];
   if (!targets.length) return null;
   const all = [];
   for (const atlas of atlases || []) for (const region of atlas?.parsed?.regions || atlas?.regions || []) {
     const full = atlasWithoutExtension(region.name), base = atlasBasename(region.name);
     let score = 0;
-    if (targets.includes(full)) score = 100;
+    if (exactPaths.includes(full)) score = 100;
+    else if (attachmentNames.includes(full)) score = 75;
     else if (targets.some(target => atlasBasename(target) === base)) score = 50;
     if (score) all.push({ atlas, region, score });
   }
