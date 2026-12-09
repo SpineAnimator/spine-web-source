@@ -163,7 +163,7 @@ try{
   const secondWait=page.waitForEvent("download",{timeout:60000});
   await page.locator("#do-all").click();
   const secondDownload=await secondWait;
-  assert.match(secondDownload.suggestedFilename(),/-complete-spine-mask\\.zip$/);
+  assert.match(secondDownload.suggestedFilename(),/-complete-spine-mask\.zip$/);
   const secondZipPath=path.join(process.env.RUNNER_TEMP,"manual-multi-mask-ui-repeat.zip");
   await secondDownload.saveAs(secondZipPath);
   const repeatPy=[
