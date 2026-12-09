@@ -1,10 +1,11 @@
 import { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, maskVertices, getUnambiguousRegionIndex } from "./core.js?v=single-region-autoselect-20261203";
+import { parseSpineAtlas, findAtlasRegion } from "./atlas.mjs?v=atlas-region-textures-20261209";
 import { submitSpineProject, pollSpineResult } from "./linux-api.js?v=20261119";
 
 const $ = id => document.getElementById(id);
 const filesInput = $("files"), targetInput = $("target"), canvas = $("preview");
 const ctx = canvas.getContext("2d", { willReadFrequently: true });
-const state = { images: [], json: null, binary: null, source: null, sourceFile: null, result: null, base: "mask", fillImage: null, bridge: null, selectedChoiceIndexes: new Set(), treeChoices: [] };
+const state = { images: [], atlases: [], json: null, binary: null, source: null, sourceFile: null, result: null, base: "mask", fillImage: null, bridge: null, selectedChoiceIndexes: new Set(), treeChoices: [] };
 let quickPickerArmed = false;
 let quickFileFallbackAvailable = false;
 let quickBusy = false;
@@ -61,6 +62,68 @@ function clearResult() {
   $("summary").textContent = "No mask generated.";
 }
 function basename(x) { return String(x || "").replace(/\\/g, "/").split("/").pop().replace(/\.[^.]+$/, "").toLowerCase(); }
+function sourceForChoice(c) {
+  const names = [basename(c.path), basename(c.attachment)];
+  const direct = state.images.filter(x => names.includes(basename(x.file.name)));
+  if (direct.length > 1) throw Error("Multiple textures share the same filename: " + (c.path || c.attachment));
+  if (direct.length === 1) return direct[0];
+
+  const match = findAtlasRegion(state.atlases, c);
+  if (!match) return null;
+  const pageName = String(match.region.page?.name || "");
+  const pageKey = pageName.replace(/\\/g, "/").toLowerCase();
+  let pageCandidates = state.images.filter(x => {
+    const relative = String(x.file.webkitRelativePath || x.file.name).replace(/\\/g, "/").toLowerCase();
+    return relative === pageKey || relative.endsWith("/" + pageKey);
+  });
+  if (!pageCandidates.length) {
+    const pageBase = basename(pageName);
+    pageCandidates = state.images.filter(x => basename(x.file.name) === pageBase);
+  }
+  if (pageCandidates.length !== 1) {
+    if (!pageCandidates.length)
+      throw Error('Atlas region "' + match.region.name + '" was found, but its page texture "' + pageName + '" is not imported.');
+    throw Error('Atlas page "' + pageName + '" matches more than one imported texture.');
+  }
+
+  const region = match.region, pageImage = pageCandidates[0].image;
+  if (!match.atlas.cropCache) match.atlas.cropCache = new WeakMap();
+  let image = match.atlas.cropCache.get(region);
+  if (!image) {
+    const x = Number(region.x), y = Number(region.y);
+    const packedWidth = Number(region.width), packedHeight = Number(region.height);
+    const rotation = Number(region.rotate) || 0;
+    const rotated = rotation === 90 || rotation === 270;
+    const width = rotated ? packedHeight : packedWidth;
+    const height = rotated ? packedWidth : packedHeight;
+    const originalWidth = Number(region.originalWidth) || width;
+    const originalHeight = Number(region.originalHeight) || height;
+    const offsetX = Number(region.offsetX) || 0, offsetY = Number(region.offsetY) || 0;
+    const targetX = offsetX, targetY = originalHeight - height - offsetY;
+    if (![x,y,packedWidth,packedHeight,originalWidth,originalHeight].every(Number.isFinite) ||
+        x < 0 || y < 0 || packedWidth <= 0 || packedHeight <= 0 ||
+        x + packedWidth > pageImage.width || y + packedHeight > pageImage.height ||
+        originalWidth <= 0 || originalHeight <= 0 ||
+        targetX < 0 || targetY < 0 || targetX + width > originalWidth || targetY + height > originalHeight)
+      throw Error('Atlas region "' + region.name + '" has invalid bounds or trim offsets.');
+
+    image = document.createElement("canvas");
+    image.width = Math.ceil(originalWidth);
+    image.height = Math.ceil(originalHeight);
+    const context = image.getContext("2d");
+    if (rotation === 0) {
+      context.drawImage(pageImage, x, y, packedWidth, packedHeight, targetX, targetY, packedWidth, packedHeight);
+    } else {
+      context.save();
+      context.translate(targetX + width / 2, targetY + height / 2);
+      context.rotate(rotation === 90 ? -Math.PI / 2 : rotation === 270 ? Math.PI / 2 : Math.PI);
+      context.drawImage(pageImage, x, y, packedWidth, packedHeight, -packedWidth / 2, -packedHeight / 2, packedWidth, packedHeight);
+      context.restore();
+    }
+    match.atlas.cropCache.set(region, image);
+  }
+  return { image, file: pageCandidates[0].file, atlas: match.atlas, region };
+}
 function setTargets() {
   const choices = state.json ? availableRegions(state.json) : [];
   const imagePicker = $("image-source");
@@ -148,7 +211,6 @@ function setupBoneMatrices(){
  return{bones,cache};
 }
 function commonBone(names,data){const chains=names.map(n=>{const a=[];let b=data.bones.get(n);while(b){a.push(b.name);b=b.parent?data.bones.get(b.parent):null;}return a;});return(chains[0]||[]).find(n=>chains.every(c=>c.includes(n)));}
-function sourceForChoice(c){const names=[basename(c.path),basename(c.attachment)];const found=state.images.filter(x=>names.includes(basename(x.file.name)));if(found.length>1)throw Error("Multiple textures share the same filename: "+c.path);return found[0]||null;}
 function composeSelectedArtwork(entries){
  const slots=state.json.slots||[],bd=setupBoneMatrices(),selectedSlots=[...new Set(entries.map(e=>e.choice.slot))].sort((a,b)=>slots.findIndex(s=>s.name===a)-slots.findIndex(s=>s.name===b));
  const first=slots.findIndex(s=>s.name===selectedSlots[0]),last=slots.findIndex(s=>s.name===selectedSlots.at(-1));
@@ -353,7 +415,11 @@ async function addFiles(fileList, fromBridge = false) {
         state.images.push({ image, file });
         if (!state.json && !state.binary) state.base = basename(file.name);
       } else if (/\.(atlas|txt)$/i.test(file.name)) {
-        status("Atlas metadata was supplied. Select an individual region PNG, not the packed atlas page.");
+        const parsed = parseSpineAtlas(await file.text());
+        if (!parsed.regions.length) throw Error("Spine atlas contains no region entries: " + file.name);
+        state.atlases = state.atlases.filter(item => item.file.name !== file.name);
+        state.atlases.push({ file, parsed, cropCache: new WeakMap() });
+        status("Spine atlas loaded. Region textures will be extracted from their referenced page images.");
       }
     }
     let convertError=null;
@@ -393,11 +459,13 @@ function selectSource(fromPicker = false) {
     picker.value = matched < 0 ? "" : String(matched);
   }
   const index = picker.value === "" ? -1 : Number(picker.value);
-  const imageRecord = index >= 0 ? state.images[index] : null;
-  state.source = imageRecord?.image || null;
-  state.sourceFile = imageRecord?.file || null;
+  const imageRecord = Number.isInteger(index) && index >= 0 ? state.images[index] : null;
+  const atlasRecord = selected && !fromPicker && !imageRecord ? sourceForChoice(selected) : null;
+  state.source = imageRecord?.image || atlasRecord?.image || null;
+  state.sourceFile = imageRecord?.file || atlasRecord?.file || null;
   if (state.source) {
-    $("source-name").textContent = state.sourceFile.name + " · " + state.source.width + " × " + state.source.height;
+    const atlasLabel = atlasRecord ? " · atlas region " + atlasRecord.region.name : "";
+    $("source-name").textContent = state.sourceFile.name + atlasLabel + " · " + state.source.width + " × " + state.source.height;
     showPreview();
   } else {
     $("source-name").textContent = "No image supplied";
@@ -779,7 +847,7 @@ $("download-png").addEventListener("click", async () => {
   if (blob) downloadBlob(blob, "image.png");
 });
 $("reset").addEventListener("click", () => {
-  state.images = []; state.json = null; state.binary = null; state.source = null;
+  state.images = []; state.atlases = []; state.json = null; state.binary = null; state.source = null;
   state.bridge = null;
   state.sourceFile = null; state.choices = []; filesInput.value = "";
   $("project-files").value=""; $("project-folder").value="";
