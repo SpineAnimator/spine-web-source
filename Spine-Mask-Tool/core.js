@@ -733,27 +733,49 @@ export function exportLocalEditorMultiMask(original, selectedSlots, points, clip
   if(first<0||last<first)throw Error("Invalid clipping range.");
   // Spine clips every slot in this draw-order interval. Geometry is built only from selected attachments.
   const generated=slots.filter(s=>s.name?.startsWith("auto_mask_"));
-  if(generated.length>1)throw Error("Project contains multiple generated masks; clean up the previous result first.");
-  let maskName=generated[0]?.name||"auto_mask_multi";
+  let maskName="auto_mask_multi";
   const oldSlots=slots.slice();
-  if(generated.length===1){
-    const removeIndex=slots.findIndex(s=>s.name===maskName);
-    slots.splice(removeIndex,1);
-    for(const skin of (Array.isArray(json.skins)?json.skins:Object.values(json.skins||{}))){
-      const attachments=skin.attachments||skin;
-      delete attachments[maskName];
+  if(generated.length){
+    const generatedNames=new Set(generated.map(s=>s.name));
+    const skins=Array.isArray(json.skins)?json.skins:Object.values(json.skins||{});
+    let foundAttachments=0;
+    for(const slot of generated){
+      if(slot.attachment!=="clip")
+        throw Error("A previous auto_mask slot is not a clipping attachment; refusing unsafe cleanup.");
     }
+    for(const skin of skins){
+      const attachments=skin.attachments||skin;
+      for(const name of generatedNames){
+        const entry=attachments[name];
+        if(!entry)continue;
+        if(entry.clip?.type!=="clipping")
+          throw Error("A previous auto_mask attachment is not a Spine clipping mask; refusing unsafe cleanup.");
+        foundAttachments++;
+      }
+    }
+    if(!foundAttachments)
+      throw Error("Previous auto_mask slots have no matching clipping attachments; refusing unsafe cleanup.");
+    const removedIndices=new Set(generated.map(slot=>oldSlots.findIndex(entry=>entry.name===slot.name)));
+    const keptBefore=index=>oldSlots.slice(0,index).filter((_,i)=>!removedIndices.has(i)).length;
     for(const animation of Object.values(json.animations||{})){
       for(const frame of animation.drawOrder||animation.draworder||[]){
         for(const offset of frame.offsets||[]){
           const from=oldSlots.findIndex(s=>s.name===offset.slot);
           if(from<0)continue;
+          if(removedIndices.has(from))
+            throw Error("A draw-order animation targets a generated mask slot; refusing unsafe cleanup.");
           const dest=from+offset.offset;
-          const mappedFrom=from>removeIndex?from-1:from;
-          const mappedTo=dest>removeIndex?dest-1:dest;
-          offset.offset=mappedTo-mappedFrom;
+          if(dest<0||dest>=oldSlots.length)
+            throw Error("A draw-order animation has an invalid destination; refusing unsafe mask cleanup.");
+          offset.offset=keptBefore(dest)-keptBefore(from);
         }
       }
+    }
+    for(const name of generatedNames){
+      for(const skin of skins)delete (skin.attachments||skin)[name];
+    }
+    for(let i=slots.length-1;i>=0;i--){
+      if(generatedNames.has(slots[i].name))slots.splice(i,1);
     }
   }
   const startIndex=json.slots.findIndex(s=>s.name===firstSlot);
