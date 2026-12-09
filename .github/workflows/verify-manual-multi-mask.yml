@@ -19,6 +19,7 @@ on:
       - Spine-Mask-Tool/core.js
       - Spine-Mask-Tool/tests/mask-executor.test.mjs
       - Spine-Mask-Tool/tests/mask-selection.test.mjs
+      - Spine-Mask-Tool/tests/reexport-cleans-generated-masks.test.mjs
       - Spine-Mask-Tool/index.html
       - Spine-Mask-Tool/tools/manual-multi-browser-e2e.mjs
       - Spine-Mask-Tool/tests/ui.e2e.mjs
