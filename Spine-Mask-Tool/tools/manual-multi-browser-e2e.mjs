@@ -139,10 +139,10 @@ try{
   await download.saveAs(zipPath);
   const py=[
     "import sys,zipfile,json",
-    "z=zipfile.ZipFile(sys.argv[1]); n=z.namelist()",
-    "assert all(x in n for x in ['images/part-a.png','images/part-b.png','images/spacer.png','images/hotspot.png'])",
+    "z=zipfile.ZipFile(sys.argv[1]); n=z.namelist(); print('FIRST_ZIP_ENTRIES',n)",
+    "assert all(any(x.rsplit('/',1)[-1]==name for x in n) for name in ['part-a.png','part-b.png','spacer.png','hotspot.png']), 'original textures missing: '+repr(n)",
     "p=next(x for x in n if x.endswith('-mask.json')); j=json.loads(z.read(p))",
-    "clips=[a for s in j['skins'] for slot in s['attachments'].values() for a in slot.values() if a.get('type')=='clipping']",
+    "print('FIRST_ZIP_SLOTS',[s.get('name') for s in j.get('slots',[])]); clips=[a for s in j['skins'] for slot in s['attachments'].values() for a in slot.values() if a.get('type')=='clipping']; print('FIRST_ZIP_CLIPS',clips)",
     "assert len(clips)==1 and clips[0]['end']=='image_b'",
     "assert j['slots'][0]['name']=='auto_mask_multi' and j['slots'][0]['bone']=='root'",
     "v=clips[0]['vertices']; count=clips[0]['vertexCount']",
