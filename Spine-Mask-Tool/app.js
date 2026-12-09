@@ -644,11 +644,9 @@ async function verifyLinuxZip(zip=null,{download=true}={}){
   const control=$("linux-verify");
   control.disabled=true;
   try{
-    if(!zip){
-      if(!state.result)await generate();
-      if(!state.result)throw Error("Generate the clipping mask first.");
-      zip=await buildPreservedSpineProjectZip();
-    }
+    if(!state.result?.json)
+      throw Error("Press Make Mask before verifying the Spine project.");
+    if(!zip)zip=await buildPreservedSpineProjectZip();
     const link=$("linux-result-link");
     link.hidden=true;
     if(linuxResultUrl){URL.revokeObjectURL(linuxResultUrl);linuxResultUrl=null;}
