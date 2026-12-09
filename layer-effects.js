@@ -94,6 +94,15 @@
   }
   function blend(base,color,mode){const b=base/255,c=color/255;if(mode==='multiply')return b*c*255;if(mode==='screen')return(1-(1-b)*(1-c))*255;if(mode==='normal'||!mode)return color;throw Error('unsupported blend mode='+mode);}
   function paint(data,p,color,a,mode){a=clamp(a);for(let c=0;c<3;c++){const k=['r','g','b'][c],v=blend(data[p+c],color[k],mode);data[p+c]=Math.round(data[p+c]*(1-a)+v*a);}}
+  function contourValue(contour,value){
+    if(!contour||!Array.isArray(contour.curve)||contour.curve.length<2)return clamp(value);
+    if(contour.curve.some(p=>p.curved===true))throw Error('curved Photoshop effect contours are unsupported');
+    const points=contour.curve.slice().sort((a,b)=>a.x-b.x),x=clamp(value)*255;
+    if(x<=points[0].x)return clamp(points[0].y/255);
+    if(x>=points[points.length-1].x)return clamp(points[points.length-1].y/255);
+    for(let i=0;i<points.length-1;i++){const a=points[i],b=points[i+1];if(x>=a.x&&x<=b.x){const t=(x-a.x)/Math.max(1,b.x-a.x);return clamp((a.y+(b.y-a.y)*t)/255);}}
+    return clamp(value);
+  }
   function innerShadow(data,w,h,effects,scale,globalAngle){
     for(const e of effects){const size=px(e.size)*scale,d=px(e.distance)*scale,choke=px(e.choke)*scale;
       const angle=(e.useGlobalLight&&Number.isFinite(globalAngle)?globalAngle:finite(e.angle,120))*Math.PI/180,dx=Math.cos(angle)*d,dy=-Math.sin(angle)*d;
@@ -102,12 +111,14 @@
       for(let y=0;y<h;y++)for(let x=0;x<w;x++){const sx=x-dx,sy=y-dy,x0=Math.floor(sx),y0=Math.floor(sy),fx=sx-x0,fy=sy-y0,at=(xx,yy)=>xx<0||yy<0||xx>=w||yy>=h?0:a[yy*w+xx];
         shifted[y*w+x]=at(x0,y0)*(1-fx)*(1-fy)+at(x0+1,y0)*fx*(1-fy)+at(x0,y0+1)*(1-fx)*fy+at(x0+1,y0+1)*fx*fy;}
       const blurred=blur(shifted,w,h,Math.max(.5,size*.5)),color=e.color||{r:0,g:0,b:0},op=clamp(finite(e.opacity,1)),mode=e.blendMode||'multiply';
-      for(let i=0;i<a.length;i++)if(a[i]>0)paint(data,i*4,color,clamp((1-blurred[i]+choke/Math.max(1,size+choke))*a[i])*op,mode);
+      for(let i=0;i<a.length;i++)if(a[i]>0)paint(data,i*4,color,contourValue(e.contour,clamp((1-blurred[i]+choke/Math.max(1,size+choke))*a[i]))*op,mode);
     }
   }
   function bevel(data,w,h,e,scale,globalAngle){
     const size=px(e.size)*scale;if(size<=0)throw Error('bevel size must be positive');
     if(e.useTexture===true||e.useShape===true)throw Error('bevel texture/shape contours are unsupported');
+    if(e.technique&&e.technique!=='smooth')throw Error('bevel technique '+e.technique+' is unsupported');
+    if(e.style&&!['inner bevel','outer bevel'].includes(e.style))throw Error('bevel style '+e.style+' is unsupported');
     const a=new Float32Array(w*h),d=new Float32Array(w*h);for(let i=0;i<a.length;i++){a[i]=data[i*4+3]/255;d[i]=a[i]>0?1e6:0;}
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x;if(a[i]>0&&(x===0||y===0||x===w-1||y===h-1||a[i-1]===0||a[i+1]===0||a[i-w]===0||a[i+w]===0))d[i]=.5;}
     const diag=Math.SQRT2;for(let pass=0;pass<2;pass++){const ys=pass===0?0:h-1,ye=pass===0?h:-1,ysd=pass===0?1:-1,xs=pass===0?0:w-1,xe=pass===0?w:-1,xsd=pass===0?1:-1;
@@ -120,7 +131,7 @@
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x;if(a[i]<=0||dist[i]>size+softened)continue;
       const nx0=dist[y*w+Math.max(0,x-1)]-dist[y*w+Math.min(w-1,x+1)],ny0=dist[Math.max(0,y-1)*w+x]-dist[Math.min(h-1,y+1)*w+x],len=Math.hypot(nx0,ny0,1)||1;
       let light=(nx0*lx+ny0*ly+lz)/len*dir;if(e.style==='outer bevel')light=-light;
-      const v=Math.abs(light)*clamp(1-dist[i]/Math.max(1,size+softened)),p=i*4;
+      const v=Math.abs(light)*contourValue(e.contour,clamp(1-dist[i]/Math.max(1,size+softened))),p=i*4;
       if(light>=0)paint(data,p,hi,v*hOp,e.highlightBlendMode||'screen');else paint(data,p,sh,v*sOp,e.shadowBlendMode||'multiply');
     }
   }
@@ -135,6 +146,7 @@
   function insidePath(x,y,pts,rule){let winding=0,inside=false;for(let i=0,j=pts.length-1;i<pts.length;j=i++){const a=pts[j],b=pts[i];if((a.y>y)!==(b.y>y)){const cross=(b.x-a.x)*(y-a.y)/(b.y-a.y)+a.x;if(x<cross)inside=!inside;}if(a.y<=y){if(b.y>y&&(b.x-a.x)*(y-a.y)-(x-a.x)*(b.y-a.y)>0)winding++;}else if(b.y<=y&&(b.x-a.x)*(y-a.y)-(x-a.x)*(b.y-a.y)<0)winding--;}return rule==='non-zero'?winding!==0:inside;}
   function vectorMask(data,w,h,mask,input){
     if(!mask||mask.disable===true)return false;if(!Array.isArray(mask.paths)||!mask.paths.length)throw Error('invalid or unsupported path geometry');
+    const feather=finite(input.vectorMaskFeather,finite(mask.vectorMaskFeather,0));if(feather>0)throw Error('vector-mask feather is unsupported');
     const polys=mask.paths.map(flatten),off=input.vectorMaskOffset||{x:0,y:0},density=clamp(finite(input.vectorMaskDensity,finite(mask.vectorMaskDensity,1)));
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){let hit=mask.fillStartsWithAllPixels===true;
       for(let p=0;p<mask.paths.length;p++){const path=mask.paths[p],yes=insidePath(x+.5-(off.x||0),y+.5-(off.y||0),polys[p],path.fillRule),op=path.operation||'combine';
