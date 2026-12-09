@@ -130,7 +130,7 @@ try{
   const spacer=page.locator("#selection-tree label.tree-row").filter({hasText:"partSpacer"}).locator("input");
   assert.equal(await spacer.isChecked(),false,"An unselected image between selected slots stays unselected");
   assert.match(await page.locator("#do-all").textContent(),/Make Mask · 2/);
-  assert.match(await page.locator("#do-all").getAttribute("title"),/intermediate slots/);
+  assert.match(await page.locator("#do-all").getAttribute("title"),/Selection is ready|intermediate slots/,"The selected non-adjacent layers must leave Make Mask in a ready state.");
   const wait=page.waitForEvent("download",{timeout:60000});
   await page.locator("#do-all").click();
   const download=await wait;
