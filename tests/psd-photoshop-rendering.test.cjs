@@ -97,3 +97,13 @@ test('keeps unsupported Photoshop mask geometry fail-closed instead of exporting
   });
   assert.deepEqual(result.unsupported, ['vectorMask: invalid or unsupported path geometry']);
 });
+
+
+test('keeps feathered vector masks fail-closed until feather rasterization is implemented', () => {
+  const result = rasterizeLayerEffects({
+    width: 1, height: 1, data: opaqueSquare(1),
+    vectorMask: { disable: false, paths: [] },
+    vectorMaskFeather: 1
+  });
+  assert.deepEqual(result.unsupported, ['vectorMask: vector-mask feather is unsupported']);
+});
