@@ -733,7 +733,7 @@ export function exportLocalEditorMultiMask(original, selectedSlots, points, clip
   if(first<0||last<first)throw Error("Invalid clipping range.");
   // Spine clips every slot in this draw-order interval. Geometry is built only from selected attachments.
   const generated=slots.filter(s=>s.name?.startsWith("auto_mask_"));
-  let maskName=generated[0]?.name||"auto_mask_multi";
+  let maskName="auto_mask_multi";
   const oldSlots=slots.slice();
   if(generated.length){
     const generatedNames=new Set(generated.map(s=>s.name));
