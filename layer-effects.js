@@ -86,7 +86,7 @@
       data[p+2]=Math.round(c.b*a+data[p+2]*(1-a));
     }
   }
-  function px(v){return Number.isFinite(v)?Math.max(0,v):v&&Number.isFinite(v.value)?Math.max(0,v.value*(v.units==='Points'||v.units==='Distance'?96/72:1)):0;}
+  function px(v,scale=1){if(Number.isFinite(v))return Math.max(0,v*scale);if(!v||!Number.isFinite(v.value))return 0;const u=String(v.units||'Pixels').toLowerCase();if(['pixel','pixels','px','none'].includes(u))return Math.max(0,v.value);if(['point','points'].includes(u))return Math.max(0,v.value*96/72);throw Error('unsupported effect measurement unit='+u);}
   function blur(a,w,h,r){
     if(r<=0)return new Float32Array(a);const n=Math.max(1,Math.ceil(r)),t=new Float32Array(a.length),o=new Float32Array(a.length);
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){let s=0,c=0;for(let k=-n;k<=n;k++){let xx=x+k;if(xx>=0&&xx<w){s+=a[y*w+xx];c++;}}t[y*w+x]=s/c;}
@@ -104,7 +104,7 @@
     return clamp(value);
   }
   function innerShadow(data,w,h,effects,scale,globalAngle){
-    for(const e of effects){const size=px(e.size)*scale,d=px(e.distance)*scale,choke=px(e.choke)*scale;
+    for(const e of effects){const size=px(e.size,scale),d=px(e.distance,scale),choke=px(e.choke,scale);
       const angle=(e.useGlobalLight&&Number.isFinite(globalAngle)?globalAngle:finite(e.angle,120))*Math.PI/180,dx=Math.cos(angle)*d,dy=-Math.sin(angle)*d;
       const a=new Float32Array(w*h);for(let i=0;i<a.length;i++)a[i]=data[i*4+3]/255;
       const shifted=new Float32Array(a.length);
@@ -115,7 +115,7 @@
     }
   }
   function bevel(data,w,h,e,scale,globalAngle){
-    const size=px(e.size)*scale;if(size<=0)throw Error('bevel size must be positive');
+    const size=px(e.size,scale);if(size<=0)throw Error('bevel size must be positive');
     if(e.useTexture===true||e.useShape===true)throw Error('bevel texture/shape contours are unsupported');
     if(e.technique&&e.technique!=='smooth')throw Error('bevel technique '+e.technique+' is unsupported');
     if(e.style&&!['inner bevel','outer bevel'].includes(e.style))throw Error('bevel style '+e.style+' is unsupported');
@@ -127,7 +127,7 @@
     const angle=(e.useGlobalLight&&Number.isFinite(globalAngle)?globalAngle:finite(e.angle,120))*Math.PI/180,alt=finite(e.altitude,30)*Math.PI/180;
     const lx=Math.cos(angle)*Math.cos(alt),ly=-Math.sin(angle)*Math.cos(alt),lz=Math.sin(alt),hi=e.highlightColor||{r:255,g:255,b:255},sh=e.shadowColor||{r:0,g:0,b:0};
     const dir=e.direction==='down'?-1:1,hOp=clamp(finite(e.highlightOpacity,.75))*clamp(finite(e.strength,100)/100),sOp=clamp(finite(e.shadowOpacity,.75))*clamp(finite(e.strength,100)/100);
-    const softened=px(e.soften)*scale,dist=softened?blur(d,w,h,softened):d;
+    const softened=px(e.soften,scale),dist=softened?blur(d,w,h,softened):d;
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x;if(a[i]<=0||dist[i]>size+softened)continue;
       const nx0=dist[y*w+Math.max(0,x-1)]-dist[y*w+Math.min(w-1,x+1)],ny0=dist[Math.max(0,y-1)*w+x]-dist[Math.min(h-1,y+1)*w+x],len=Math.hypot(nx0,ny0,1)||1;
       let light=(nx0*lx+ny0*ly+lz)/len*dir;if(e.style==='outer bevel')light=-light;
