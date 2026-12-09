@@ -1,15 +1,15 @@
-const clean = value => String(value ?? "").replace(/\\\\/g, "/").replace(/^\\.\\//, "").replace(/\\/+/g, "/").replace(/\\/+$ /, "").toLocaleLowerCase("en-US");
-const stripExtension = value => clean(value).replace(/\\.[^/.]+$/, "");
+const clean = value => String(value ?? "").replace(/\\/g, "/").replace(/^\.\//, "").replace(/\/+/g, "/").replace(/\/+$/, "").toLocaleLowerCase("en-US");
+const stripExtension = value => clean(value).replace(/\.[^/.]+$/, "");
 const basename = value => stripExtension(value).split("/").at(-1) || "";
 const numbers = value => String(value ?? "").split(/[ ,]+/).map(Number).filter(Number.isFinite);
 
 function property(line) {
-  const match = /^\\s*([^:]+):\\s*(.*?)\\s*$/.exec(line);
+  const match = /^\s*([^:]+):\s*(.*?)\s*$/.exec(line);
   return match ? [match[1].trim().toLowerCase(), match[2]] : null;
 }
 
 export function parseSpineAtlas(source) {
-  const lines = String(source ?? "").replace(/^\\uFEFF/, "").split(/\\r?\\n/);
+  const lines = String(source ?? "").replace(/^\uFEFF/, "").split(/\r?\n/);
   const pages = [];
   let page = null;
   let region = null;
@@ -94,8 +94,8 @@ export function findAtlasRegion(atlases, choice) {
   const bestScore = Math.max(...all.map(x => x.score));
   const best = all.filter(x => x.score === bestScore);
   if (best.length !== 1) {
-    const names = best.map(x => `${x.region.name} (${x.atlas.file?.name || "atlas"})`);
-    throw new Error(`Ambiguous Spine atlas region for ${choice.path || choice.attachment}: ${names.join(", ")}`);
+    const names = best.map(x => x.region.name + " (" + (x.atlas.file?.name || "atlas") + ")");
+    throw new Error("Ambiguous Spine atlas region for " + (choice.path || choice.attachment) + ": " + names.join(", "));
   }
   return best[0];
 }
