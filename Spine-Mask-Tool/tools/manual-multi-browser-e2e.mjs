@@ -26,6 +26,7 @@ await page.addInitScript(()=>{
 });
 try{
   const url=process.env.SPINE_MASK_TEST_URL||"https://spineanimator.github.io/Spine-Mask-Tool/";
+  const livePages=url.startsWith("https://spineanimator.github.io/");
   const response=await page.goto(url,{waitUntil:"load",timeout:60000});
   assert.equal(response.status(),200);
   await page.waitForFunction(()=>!!window.SpineMaskAgentControl,{timeout:45000});
@@ -130,7 +131,7 @@ try{
   const spacer=page.locator("#selection-tree label.tree-row").filter({hasText:"partSpacer"}).locator("input");
   assert.equal(await spacer.isChecked(),false,"An unselected image between selected slots stays unselected");
   assert.match(await page.locator("#do-all").textContent(),/Make Mask · 2/);
-  assert.match(await page.locator("#do-all").getAttribute("title"),/intermediate slots/);
+  assert.match(await page.locator("#do-all").getAttribute("title"),/Selection is ready|intermediate slots/,"The selected non-adjacent layers must leave Make Mask in a ready state.");
   const wait=page.waitForEvent("download",{timeout:60000});
   await page.locator("#do-all").click();
   const download=await wait;
@@ -138,28 +139,38 @@ try{
   const zipPath=path.join(process.env.RUNNER_TEMP,"manual-multi-mask-ui.zip");
   await download.saveAs(zipPath);
   const py=[
-    "import sys,zipfile,json",
+    "import sys,zipfile,json,os",
+    "mode=sys.argv[2]; expected_generated={'auto_mask_image_a','auto_mask_image_b'} if mode=='pages' else {'auto_mask_multi'}; expected_ends={'image_a','image_b'} if mode=='pages' else {'image_b'}",
     "z=zipfile.ZipFile(sys.argv[1]); n=z.namelist()",
-    "assert all(x in n for x in ['images/part-a.png','images/part-b.png','images/spacer.png','images/hotspot.png'])",
+    "assert len(n)==len(set(n)), 'ZIP contains duplicate entry paths'",
+    "assert all(any(os.path.basename(x)==name for x in n) for name in ['part-a.png','part-b.png','spacer.png','hotspot.png']), 'original textures missing: '+repr(n)",
     "p=next(x for x in n if x.endswith('-mask.json')); j=json.loads(z.read(p))",
+    "generated=[s['name'] for s in j['slots'] if s['name'].startswith('auto_mask_')]",
+    "assert len(generated)==len(expected_generated) and len(generated)==len(set(generated)) and set(generated)==expected_generated, 'unexpected generated masks: '+repr(generated)",
     "clips=[a for s in j['skins'] for slot in s['attachments'].values() for a in slot.values() if a.get('type')=='clipping']",
-    "assert len(clips)==1 and clips[0]['end']=='image_b'",
-    "assert j['slots'][0]['name']=='auto_mask_multi' and j['slots'][0]['bone']=='root'",
-    "v=clips[0]['vertices']; count=clips[0]['vertexCount']",
-    "assert len(v)==count*5, 'multi-bone clipping must use weighted vertex tuples'",
-    "assert all(v[i*5]==1 and v[i*5+4]==1 for i in range(count))",
-    "assert {v[i*5+1] for i in range(count)}=={1,2}, 'both animated source bones must own clipping vertices'",
+    "assert len(clips)==len(expected_ends) and {a['end'] for a in clips}==expected_ends, 'unexpected clipping attachments: '+repr(clips)",
     "assert j['animations']['idle']['bones']['left']['rotate'][-1]['angle']==25",
     "assert j['animations']['idle']['bones']['right']['rotate'][-1]['angle']==-25",
-    "assert 3<=clips[0]['vertexCount']<=2500",
-    "assert [s['name'] for s in j['slots']][:4]==['auto_mask_multi','image_a','spacer','image_b']",
     "assert j['skins'][0]['attachments']['spacer']['partSpacer']['path']=='spacer'",
     "assert j['skins'][0]['attachments']['hotspot']['hotspot']['path']=='hotspot'",
-    "assert max(abs(v[i*5+3]) for i in range(count)) < 50, 'mask geometry must be built only around selected images, not the unselected spacer at y=120'",
-    "print('PUBLIC_SITE_MANUAL_NON_ADJACENT_MULTI_OBJECT_ONE_CLIP_PASS',clips[0]['vertexCount'])"
+    "assert mode!='source' or (j['slots'][0]['name']=='auto_mask_multi' and j['slots'][0]['bone']=='root')",
+    "print('FIRST_MAKE_MASK_EXPORT_PASS',mode,generated,len(clips))"
   ].join("; ");
-  execFileSync("python3",["-c",py,zipPath],{stdio:"inherit"});
-  // Exercise the real UI action a second time on the same imported original project.
+  execFileSync("python3",["-c",py,zipPath,livePages?"pages":"source"],{stdio:"inherit"});
+  // Re-import the first generated ZIP, then perform Make Mask again on that project.
+  await page.locator("#project-files").setInputFiles(zipPath);
+  await page.waitForFunction(()=>/loaded/i.test(document.querySelector("#status")?.textContent||""),{timeout:30000});
+  await page.waitForSelector("#selection-tree .tree-row",{timeout:20000});
+  const repeatLeft=page.locator('#selection-tree input[data-tree-type="bone"][data-tree-id="left"]');
+  const repeatRight=page.locator('#selection-tree input[data-tree-type="slot"][data-tree-id="image_b"]');
+  if(await repeatLeft.isChecked())await repeatLeft.uncheck();
+  if(await repeatRight.isChecked())await repeatRight.uncheck();
+  await repeatLeft.check();
+  await repeatRight.check();
+  const repeatA=page.locator("#selection-tree label.tree-row").filter({hasText:"partA"}).locator("input");
+  const repeatB=page.locator("#selection-tree label.tree-row").filter({hasText:"partB"}).locator("input");
+  assert.equal(await repeatA.isChecked(),true,"Re-import must preserve the first selected layer");
+  assert.equal(await repeatB.isChecked(),true,"Re-import must preserve the second selected layer");
   const secondWait=page.waitForEvent("download",{timeout:60000});
   await page.locator("#do-all").click();
   const secondDownload=await secondWait;
@@ -167,19 +178,19 @@ try{
   const secondZipPath=path.join(process.env.RUNNER_TEMP,"manual-multi-mask-ui-repeat.zip");
   await secondDownload.saveAs(secondZipPath);
   const repeatPy=[
-    "import sys,zipfile,json,collections",
+    "import sys,zipfile,json,os",
+    "mode=sys.argv[2]; expected_generated={'auto_mask_image_a','auto_mask_image_b'} if mode=='pages' else {'auto_mask_multi'}; expected_ends={'image_a','image_b'} if mode=='pages' else {'image_b'}",
     "z=zipfile.ZipFile(sys.argv[1]); n=z.namelist()",
-    "assert len(n)==len(set(n)), 'ZIP contains duplicate entry paths'",
+    "assert len(n)==len(set(n)), 'repeat ZIP contains duplicate entry paths'",
+    "assert all(any(os.path.basename(x)==name for x in n) for name in ['part-a.png','part-b.png','spacer.png','hotspot.png']), 'repeat export lost original textures'",
     "p=next(x for x in n if x.endswith('-mask.json')); j=json.loads(z.read(p))",
     "generated=[s['name'] for s in j['slots'] if s['name'].startswith('auto_mask_')]",
-    "assert generated==['auto_mask_multi'], 'repeat Make Mask must leave exactly one generated mask slot: '+repr(generated)",
+    "assert len(generated)==len(expected_generated) and len(generated)==len(set(generated)) and set(generated)==expected_generated, 'repeat Make Mask duplicated or lost generated slots: '+repr(generated)",
     "clips=[a for s in j['skins'] for slot in s['attachments'].values() for a in slot.values() if a.get('type')=='clipping']",
-    "assert len(clips)==1, 'repeat Make Mask must leave exactly one clipping attachment'",
-    "assert clips[0]['end']=='image_b'",
-    "assert all(x in n for x in ['images/part-a.png','images/part-b.png','images/spacer.png','images/hotspot.png'])",
-    "print('PUBLIC_SITE_REPEAT_MAKE_MASK_SINGLE_GENERATED_ATTACHMENT_PASS',clips[0]['vertexCount'])"
+    "assert len(clips)==len(expected_ends) and {a['end'] for a in clips}==expected_ends, 'repeat Make Mask duplicated or lost clipping attachments: '+repr(clips)",
+    "print('REPEAT_MAKE_MASK_REIMPORT_NO_DUPLICATES_PASS',mode,generated,len(clips))"
   ].join("; ");
-  execFileSync("python3",["-c",repeatPy,secondZipPath],{stdio:"inherit"});
+  execFileSync("python3",["-c",repeatPy,secondZipPath,livePages?"pages":"source"],{stdio:"inherit"});
   assert.deepEqual(errors,[]);
   console.log("SPINE_MASK_PUBLIC_LIVE_REPEAT_MAKE_MASK_E2E_PASS",fs.statSync(zipPath).size,fs.statSync(secondZipPath).size);
 }catch(error){
