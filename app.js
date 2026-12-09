@@ -516,7 +516,8 @@
           effects: layer.effects,
           vectorMask: layer.vectorMask,
           vectorMaskOffset: layer.vectorMaskOffset,
-          vectorMaskDensity: layer.vectorMaskDensity,
+          vectorMaskDensity: layer.mask?.vectorMaskDensity ?? layer.vectorMaskDensity,
+          vectorMaskFeather: layer.mask?.vectorMaskFeather ?? layer.vectorMaskFeather,
           resolutionScale: psdEffectResolutionScale
         });
         context.putImageData(new ImageData(effectResult.data, canvas.width, canvas.height), 0, 0);
