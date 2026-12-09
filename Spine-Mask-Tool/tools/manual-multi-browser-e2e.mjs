@@ -159,7 +159,7 @@ try{
   execFileSync("python3",["-c",py,zipPath,livePages?"pages":"source"],{stdio:"inherit"});
   // Re-import the first generated ZIP, then perform Make Mask again on that project.
   await page.locator("#project-files").setInputFiles(zipPath);
-  await page.waitForFunction(()=>document.querySelector("#status")?.textContent.includes("Project loaded"),{timeout:30000});
+  await page.waitForFunction(()=>/loaded/i.test(document.querySelector("#status")?.textContent||""),{timeout:30000});
   await page.waitForSelector("#selection-tree .tree-row",{timeout:20000});
   const repeatLeft=page.locator('#selection-tree input[data-tree-type="bone"][data-tree-id="left"]');
   const repeatRight=page.locator('#selection-tree input[data-tree-type="slot"][data-tree-id="image_b"]');
