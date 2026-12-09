@@ -89,9 +89,14 @@ total win/editable/btn_again/fr
 other/fr
   xy: 20, 2
   size: 8, 9
+fr
+  xy: 30, 2
+  size: 8, 9
 \`);
   assert.equal(
-    findAtlasRegion([{ parsed: exact }], { path: "total win/editable/btn_again/fr" }).region.name,
+    findAtlasRegion([{ parsed: exact }], {
+      path: "total win/editable/btn_again/fr", attachment: "fr"
+    }).region.name,
     "total win/editable/btn_again/fr"
   );
   const ambiguous = parseSpineAtlas(\`sheet.png
