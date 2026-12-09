@@ -159,8 +159,29 @@ try{
     "print('PUBLIC_SITE_MANUAL_NON_ADJACENT_MULTI_OBJECT_ONE_CLIP_PASS',clips[0]['vertexCount'])"
   ].join("; ");
   execFileSync("python3",["-c",py,zipPath],{stdio:"inherit"});
+  // Exercise the real UI action a second time on the same imported original project.
+  const secondWait=page.waitForEvent("download",{timeout:60000});
+  await page.locator("#do-all").click();
+  const secondDownload=await secondWait;
+  assert.match(secondDownload.suggestedFilename(),/-complete-spine-mask\.zip$/);
+  const secondZipPath=path.join(process.env.RUNNER_TEMP,"manual-multi-mask-ui-repeat.zip");
+  await secondDownload.saveAs(secondZipPath);
+  const repeatPy=[
+    "import sys,zipfile,json,collections",
+    "z=zipfile.ZipFile(sys.argv[1]); n=z.namelist()",
+    "assert len(n)==len(set(n)), 'ZIP contains duplicate entry paths'",
+    "p=next(x for x in n if x.endswith('-mask.json')); j=json.loads(z.read(p))",
+    "generated=[s['name'] for s in j['slots'] if s['name'].startswith('auto_mask_')]",
+    "assert generated==['auto_mask_multi'], 'repeat Make Mask must leave exactly one generated mask slot: '+repr(generated)",
+    "clips=[a for s in j['skins'] for slot in s['attachments'].values() for a in slot.values() if a.get('type')=='clipping']",
+    "assert len(clips)==1, 'repeat Make Mask must leave exactly one clipping attachment'",
+    "assert clips[0]['end']=='image_b'",
+    "assert all(x in n for x in ['images/part-a.png','images/part-b.png','images/spacer.png','images/hotspot.png'])",
+    "print('PUBLIC_SITE_REPEAT_MAKE_MASK_SINGLE_GENERATED_ATTACHMENT_PASS',clips[0]['vertexCount'])"
+  ].join("; ");
+  execFileSync("python3",["-c",repeatPy,secondZipPath],{stdio:"inherit"});
   assert.deepEqual(errors,[]);
-  console.log("SPINE_MASK_PUBLIC_LIVE_MULTI_OBJECT_E2E_PASS",fs.statSync(zipPath).size);
+  console.log("SPINE_MASK_PUBLIC_LIVE_REPEAT_MAKE_MASK_E2E_PASS",fs.statSync(zipPath).size,fs.statSync(secondZipPath).size);
 }catch(error){
   console.error("SPINE_MASK_PUBLIC_LIVE_MULTI_OBJECT_E2E_FAILED",String(error?.message||error),errors);
   throw error;
