@@ -101,14 +101,14 @@ test('keeps unsupported Photoshop mask geometry fail-closed instead of exporting
 
 test('keeps feathered vector masks fail-closed until feather rasterization is implemented', () => {
   const result = rasterizeLayerEffects({
-    width: 1, height: 1, data: opaqueSquare(1),
+    width: 3, height: 3, data: opaqueSquare(3),
     vectorMask: { disable: false, paths: [{
       open: false, fillRule: 'non-zero', operation: 'combine',
       knots: [
-        { linked: true, points: [0, 0, 0, 0, 1, 0] },
-        { linked: true, points: [1, 0, 1, 0, 1, 1] },
-        { linked: true, points: [1, 1, 1, 1, 0, 1] },
-        { linked: true, points: [0, 1, 0, 1, 0, 0] }
+        { linked: true, points: [0, 0, 0, 0, 2, 0] },
+        { linked: true, points: [2, 0, 2, 0, 2, 2] },
+        { linked: true, points: [2, 2, 2, 2, 0, 2] },
+        { linked: true, points: [0, 2, 0, 2, 0, 0] }
       ]
     }] },
     vectorMaskFeather: 1
