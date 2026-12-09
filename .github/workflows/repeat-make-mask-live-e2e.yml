@@ -1,0 +1,41 @@
+name: Spine Mask | repeated Make Mask on live Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/repeat-make-mask-live-e2e.yml'
+      - 'Spine-Mask-Tool/tools/manual-multi-browser-e2e.mjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spine-mask-repeat-make-live
+  cancel-in-progress: false
+
+jobs:
+  repeated-make-mask-live:
+    name: Chromium clicks Make Mask twice on published site
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout test source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install isolated Playwright Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/mask-ui" --no-audit --no-fund playwright
+          "$RUNNER_TEMP/mask-ui/node_modules/.bin/playwright" install --with-deps chromium
+
+      - name: Run repeated Make Mask against public GitHub Pages
+        env:
+          RUNNER_TEMP: ${{ runner.temp }}
+          SPINE_MASK_TEST_URL: https://spineanimator.github.io/Spine-Mask-Tool/
+        run: node Spine-Mask-Tool/tools/manual-multi-browser-e2e.mjs
