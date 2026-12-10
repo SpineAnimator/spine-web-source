@@ -2,6 +2,9 @@ name: Spine Mask | manual multi-object clipping
 on:
   pull_request:
     paths:
+      - app.js
+      - layer-effects.js
+      - tests/layer-effects.test.cjs
       - Spine-Mask-Tool/app.js
       - Spine-Mask-Tool/core.js
       - Spine-Mask-Tool/tests/mask-executor.test.mjs
@@ -15,6 +18,9 @@ on:
   push:
     branches: [main]
     paths:
+      - app.js
+      - layer-effects.js
+      - tests/layer-effects.test.cjs
       - Spine-Mask-Tool/app.js
       - Spine-Mask-Tool/core.js
       - Spine-Mask-Tool/tests/mask-executor.test.mjs
@@ -87,6 +93,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Verify PSD drop-shadow rasterizer and alpha opacity
+        run: node --test tests/layer-effects.test.cjs
+      - name: Parse PSD application and layer-effects modules
+        run: node --check app.js && node --check layer-effects.js
       - name: Parse browser application module
         run: node --input-type=module --check < Spine-Mask-Tool/app.js
       - name: Verify mask executor and safe single-region auto-selection

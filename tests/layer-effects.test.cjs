@@ -1,6 +1,6 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {rasterizeLayerEffects}=require('../layer-effects.js');
+const {rasterizeLayerEffects,applyLayerOpacity}=require('../layer-effects.js');
 
 test('rasterizes an enabled solid fill over source alpha without changing geometry',()=>{
   const input=new Uint8ClampedArray([20,40,60,255,80,100,120,128,1,2,3,0]);
@@ -41,4 +41,33 @@ test('ignores disabled effects and returns an independent pixel buffer',()=>{
   assert.deepEqual(Array.from(result.data),Array.from(input));
   assert.notEqual(result.data,input);
   assert.deepEqual(result.unsupported,[]);
+});
+
+test('rasterizes a drop shadow into an expanded canvas and reports its negative origin',()=>{
+  const input=new Uint8ClampedArray(8*6*4);
+  for(let y=2;y<4;y++)for(let x=2;x<5;x++){
+    const p=(y*8+x)*4;input[p]=240;input[p+1]=180;input[p+2]=40;input[p+3]=255;
+  }
+  const result=rasterizeLayerEffects({width:8,height:6,data:input,effects:{
+    dropShadow:{enabled:true,size:3,distance:5,choke:0,angle:45,opacity:0.65,color:{r:0,g:0,b:0}}
+  }});
+  assert.ok(result.width>8);
+  assert.ok(result.height>6);
+  assert.equal(result.data.length,result.width*result.height*4);
+  assert.ok(result.offset.x<0&&result.offset.y<0);
+  assert.deepEqual(result.applied,['dropShadow']);
+  assert.deepEqual(result.unsupported,[]);
+});
+
+test('layer opacity scales alpha only and enforces the ag-psd 0..255 range',()=>{
+  const input=new Uint8ClampedArray([120,80,40,255,20,40,60,128]);
+  assert.deepEqual(Array.from(applyLayerOpacity(input,2,1,128)),[120,80,40,128,20,40,60,64]);
+  assert.throws(()=>applyLayerOpacity(input,2,1,256),/0..255/);
+});
+
+test('PSD source uses expanded effect dimensions and offsets for rasterized layers',()=>{
+  const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app.js'),'utf8');
+  assert.match(source,/new ImageData\(new Uint8ClampedArray\(effectResult\.data\),\s*effectWidth,\s*effectHeight\)/);
+  assert.match(source,/x:\s*Number\(layer\.left\s*\|\|\s*0\)\s*\+\s*Number\(effectOffset\.x\s*\|\|\s*0\)/);
+  assert.match(source,/y:\s*Number\(layer\.top\s*\|\|\s*0\)\s*\+\s*Number\(effectOffset\.y\s*\|\|\s*0\)/);
 });
