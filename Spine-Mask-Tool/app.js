@@ -481,7 +481,8 @@ async function addFiles(fileList, fromBridge = false) {
         }
       } else if (file.type.startsWith("image/") || /\.(png|jpe?g|webp)$/i.test(file.name)) {
         const image = await decode(file);
-        state.images = state.images.filter(x => x.file.name !== file.name);
+        const imageKey=String(file.webkitRelativePath||file.name).toLowerCase();
+        state.images = state.images.filter(x => String(x.file.webkitRelativePath||x.file.name).toLowerCase() !== imageKey);
         state.images.push({ image, file });
         if (!state.json && !state.binary) state.base = basename(file.name);
       } else if (/\.(atlas|txt)$/i.test(file.name)) {
@@ -700,28 +701,13 @@ async function doEverything() {
   if (quickBusy) return;
   if (!state.source && !state.json && !state.binary) {
     quickPickerArmed = false;
-    // Prefer the already-open local Spine Editor project. The file picker is
-    // only a fallback when Native Messaging is unavailable or no project is open.
-    simpleBridgeRequested = true;
-    await connectEditor(false);
-    // If the page-load health check was already running, wait for its queued
-    // manual open-project request instead of racing straight to the file picker.
-    const bridgeWaitStarted = Date.now();
-    while ((connectEditor.busy || connectEditor.manualQueued) &&
-           Date.now() - bridgeWaitStarted < 215000) {
-      await new Promise(resolve => setTimeout(resolve, 100));
-    }
-    if (!state.source && !state.json && !state.binary) {
-      // Preserve the browser's user-activation requirement: show an explicit
-      // button instead of opening a hidden file input after an awaited bridge call.
-      quickFileFallbackAvailable = true;
-      const choose = $("quick-choose-project");
-      choose.hidden = false;
-      choose.textContent = "Choose project files";
-      choose.setAttribute("aria-label", "Choose project files");
-      status("Bridge unavailable or no open project. Choose project files to continue.");
-      return;
-    }
+    quickFileFallbackAvailable = true;
+    const choose = $("quick-choose-project");
+    choose.hidden = false;
+    choose.textContent = "Choose project folder or ZIP";
+    choose.setAttribute("aria-label", "Choose project folder or ZIP");
+    status("Choose the saved Spine project folder or ZIP. Server-side Spine 4.3.26 conversion works without Bridge.");
+    return;
   }
   if (state.binary && !state.json) {
     setAgentMode(true);
@@ -817,10 +803,7 @@ async function verifyLinuxZip(zip=null,{download=true}={}){
 $("linux-verify").addEventListener("click",()=>void verifyLinuxZip());
 $("do-all").addEventListener("click", () => void doEverything());
 $("quick-from-spine").addEventListener("click", () => {
-  simpleBridgeRequested = true;
-  $("quick-bridge-status").hidden = false;
-  bridgeStatus("Connecting to open Spine Editor…");
-  void connectEditor(false);
+  $("project-folder").click();
 });
 $("quick-choose-project").addEventListener("click", () => {
   if (quickFileFallbackAvailable || !bridgeInstalled) {
