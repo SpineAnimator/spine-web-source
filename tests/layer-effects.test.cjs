@@ -107,3 +107,14 @@ test('PSD effect scale contributes antialiasing padding for rasterized drop shad
   assert.equal(result.width,17);
   assert.equal(result.height,17);
 });
+
+test('drop-shadow rasterizer accepts numeric wrappers and serialized ag-psd values',()=>{
+  const result=rasterizeLayerEffects({width:1,height:1,data:new Uint8ClampedArray([255,255,255,255]),effects:{
+    dropShadow:[{enabled:true,size:{value:new Number(2),units:'Pixels'},distance:{value:'3',units:'Pixels'},
+      choke:{value:'0',units:'Pixels'},angle:'0',opacity:'0.65',color:{r:'51',g:'1',b:'0'},blendMode:'normal'}]
+  }});
+  assert.deepEqual(result.unsupported,[]);
+  assert.deepEqual(result.offset,{x:-7,y:-7});
+  assert.equal(result.width,15);
+  assert.equal(result.height,15);
+});
