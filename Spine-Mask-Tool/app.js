@@ -63,6 +63,15 @@ function clearResult() {
 function basename(x) { return String(x || "").replace(/\\/g, "/").split("/").pop().replace(/\.[^.]+$/, "").toLowerCase(); }
 function sourceForChoice(c) {
   const names = [basename(c.path), basename(c.attachment)];
+  const pathKeys = [c.path,c.attachment].filter(Boolean).map(value=>
+    String(value).replace(/\\/g,"/").replace(/^\.\//,"").replace(/\.[^/.]+$/,"").toLowerCase()
+  );
+  const exact = state.images.filter(x=>{
+    const relative=String(x.file.webkitRelativePath||x.file.name).replace(/\\/g,"/").replace(/^images\//i,"").replace(/\.[^/.]+$/,"").toLowerCase();
+    return pathKeys.some(key=>relative===key||relative.endsWith("/"+key));
+  });
+  if(exact.length>1)throw Error("Multiple textures match the Spine path: "+(c.path||c.attachment));
+  if(exact.length===1)return exact[0];
   const direct = state.images.filter(x => names.includes(basename(x.file.name)));
   if (direct.length > 1) throw Error("Multiple textures share the same filename: " + (c.path || c.attachment));
   if (direct.length === 1) return direct[0];
