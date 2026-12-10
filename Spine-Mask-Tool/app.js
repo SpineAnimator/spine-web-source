@@ -713,8 +713,8 @@ async function doEverything() {
     quickFileFallbackAvailable = true;
     const choose = $("quick-choose-project");
     choose.hidden = false;
-    choose.textContent = "Choose project folder or ZIP";
-    choose.setAttribute("aria-label", "Choose project folder or ZIP");
+    choose.textContent = "Choose project ZIP or JSON + images";
+    choose.setAttribute("aria-label", "Choose project ZIP or JSON + images");
     status("Choose the saved Spine project folder or ZIP. Server-side Spine 4.3.26 conversion works without Bridge.");
     return;
   }
