@@ -1384,11 +1384,4 @@ async function writeToEditor(epoch){
 }
 $("bridge-refresh").addEventListener("click",()=>connectEditor(false));
 $("bridge-choose").addEventListener("click",()=>connectEditor(false,true));
-window.addEventListener("message",event=>{
-  if(event.source===window&&event.origin===location.origin&&
-     event.data?.channel===BRIDGE_CHANNEL&&event.data.type==="ready")
-    void connectEditor(true);
-});
-setTimeout(()=>void connectEditor(true),500);
-
-status("Open a Spine project ZIP, folder or JSON + images. For live .spine use Import from Spine Editor.");
+status("Choose a saved .spine project folder or ZIP. Server-side Spine 4.3.26 conversion works without Bridge.");
