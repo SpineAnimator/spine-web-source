@@ -118,3 +118,15 @@ test('drop-shadow rasterizer accepts numeric wrappers and serialized ag-psd valu
   assert.equal(result.width,15);
   assert.equal(result.height,15);
 });
+
+test('global light angle controls the drop-shadow direction',()=>{
+  const data=new Uint8ClampedArray([255,255,255,255]);
+  const result=rasterizeLayerEffects({width:1,height:1,data,globalAngle:133,effects:{
+    dropShadow:[{enabled:true,size:{value:0,units:'Pixels'},distance:{value:3,units:'Pixels'},
+      choke:{value:0,units:'Pixels'},angle:0,useGlobalLight:true,opacity:1,color:{r:0,g:0,b:0},blendMode:'normal'}]
+  }});
+  const pad=-result.offset.x;
+  const alphaAt=(x,y)=>result.data[(y*result.width+x)*4+3];
+  assert.ok(alphaAt(pad+2,pad+2)>0);
+  assert.equal(alphaAt(pad-2,pad+2),0);
+});
