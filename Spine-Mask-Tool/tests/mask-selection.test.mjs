@@ -39,7 +39,7 @@ test("quick Spine bridge health checks fail fast so browser file fallback is rea
 
 
 test("parses a packed atlas page and its untrimmed region metadata", () => {
-  const atlas = parseSpineAtlas(\`TOTAL_WIN.png
+  const atlas = parseSpineAtlas(`TOTAL_WIN.png
 size: 1024, 1024
 format: RGBA8888
 filter: Linear,Linear
@@ -51,7 +51,7 @@ fr
   orig: 80, 40
   offset: 0, 0
   index: -1
-\`);
+`);
   assert.equal(atlas.pages.length, 1);
   assert.equal(atlas.regions.length, 1);
   assert.equal(atlas.regions[0].name, "fr");
@@ -60,7 +60,7 @@ fr
 });
 
 test("matches the nested btn_again/fr Spine path to a unique atlas region", () => {
-  const parsed = parseSpineAtlas(\`TOTAL_WIN.png
+  const parsed = parseSpineAtlas(`TOTAL_WIN.png
 size: 1024, 1024
 format: RGBA8888
 filter: Linear,Linear
@@ -68,7 +68,7 @@ repeat: none
 fr
   xy: 1, 2
   size: 8, 9
-\`);
+`);
   const atlas = { file: { name: "total win.atlas" }, parsed };
   const match = findAtlasRegion([atlas], {
     path: "total win/editable/btn_again/fr", attachment: "fr"
@@ -78,7 +78,7 @@ fr
 });
 
 test("prefers an exact nested path and rejects ambiguous basename-only matches", () => {
-  const exact = parseSpineAtlas(\`sheet.png
+  const exact = parseSpineAtlas(`sheet.png
 size: 256, 256
 format: RGBA8888
 filter: Linear,Linear
@@ -92,14 +92,14 @@ other/fr
 fr
   xy: 30, 2
   size: 8, 9
-\`);
+`);
   assert.equal(
     findAtlasRegion([{ parsed: exact }], {
       path: "total win/editable/btn_again/fr", attachment: "fr"
     }).region.name,
     "total win/editable/btn_again/fr"
   );
-  const ambiguous = parseSpineAtlas(\`sheet.png
+  const ambiguous = parseSpineAtlas(`sheet.png
 size: 256, 256
 format: RGBA8888
 filter: Linear,Linear
@@ -110,14 +110,14 @@ first/fr
 second/fr
   xy: 20, 2
   size: 8, 9
-\`);
+`);
   assert.throws(() => findAtlasRegion([{ parsed: ambiguous }], {
     path: "total win/editable/btn_again/fr"
   }), /Ambiguous Spine atlas region/);
 });
 
 test("parses rotated and trimmed regions and legacy bounds/offsets", () => {
-  const atlas = parseSpineAtlas(\`sheet.png
+  const atlas = parseSpineAtlas(`sheet.png
 size: 256, 256
 format: RGBA8888
 filter: Linear,Linear
@@ -131,7 +131,7 @@ rotated
 legacy
   bounds: 4, 5, 6, 7
   offsets: 1, 2, 10, 11
-\`);
+`);
   const rotated = atlas.regions[0], legacy = atlas.regions[1];
   assert.deepEqual([rotated.rotate, rotated.x, rotated.y, rotated.width, rotated.height,
     rotated.originalWidth, rotated.originalHeight, rotated.offsetX, rotated.offsetY],
