@@ -47,32 +47,11 @@ try{
   assert.match(simpleSurface.text,/Spine Mask Tool/);
   assert.match(simpleSurface.text,/Agents/);
   assert.match(simpleSurface.text,/Make Mask|Сделать маску/);
-  assert.match(simpleSurface.text,/Install Bridge/);
-  const bridgeInstaller=page.locator("#quick-install-bridge");
-  assert.match(await bridgeInstaller.getAttribute("href"),/Spine-Mask-Bridge-Linux\.tar\.gz$/,
-    "Linux users must receive the direct one-click installer package, not the generic source ZIP");
-  if(url.startsWith("http://127.0.0.1:")){
-    assert.equal(await page.locator("#bridge-install").getAttribute("href"),
-      await bridgeInstaller.getAttribute("href"),
-      "Advanced-mode installer link must use the same platform-specific package");
-    for(const [platform,asset] of [
-      ["Windows","Spine-Mask-Bridge-Windows.exe"],
-      ["macOS","Spine-Mask-Bridge-macOS.zip"],
-      ["Linux","Spine-Mask-Bridge-Linux.tar.gz"]
-    ]){
-      const platformPage=await browser.newPage();
-      await platformPage.addInitScript(value=>{
-        Object.defineProperty(navigator,"userAgentData",{configurable:true,value:{platform:value}});
-        Object.defineProperty(navigator,"platform",{configurable:true,value});
-      },platform);
-      await platformPage.goto(url,{waitUntil:"domcontentloaded"});
-      await platformPage.waitForFunction(()=>document.querySelector("#quick-install-bridge")?.href.includes("Spine-Mask-Bridge-"));
-      const platformHref=await platformPage.locator("#quick-install-bridge").getAttribute("href");
-      assert.ok(platformHref.endsWith("/"+asset),platform+" must receive "+asset);
-      assert.equal(await platformPage.locator("#bridge-install").getAttribute("href"),platformHref);
-      await platformPage.close();
-    }
-  }
+  assert.match(simpleSurface.text,/Project folder/);
+  assert.equal(await page.locator("#quick-install-bridge").count(),0,
+    "End users must not be asked to install a native Bridge manually.");
+  assert.equal(await page.locator("#bridge-install").count(),0,
+    "The advanced view must not expose a manual Bridge installer.");
   assert.doesNotMatch(simpleSurface.text,/Drop files|No image supplied|One clipping mask|Spine Editor Bridge/);
   console.log("PUBLIC_SITE_BOOT",{
     selectionTree:await page.locator("#selection-tree").count(),

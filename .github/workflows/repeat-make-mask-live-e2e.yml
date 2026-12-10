@@ -22,6 +22,7 @@ concurrency:
 
 jobs:
   repeated-make-mask-live:
+    if: github.event_name != 'pull_request'
     name: Chromium clicks Make Mask twice on published site
     runs-on: ubuntu-24.04
     timeout-minutes: 15
