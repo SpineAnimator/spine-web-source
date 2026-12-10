@@ -67,7 +67,7 @@ test('layer opacity scales alpha only and enforces the ag-psd 0..255 range',()=>
 
 test('PSD source uses expanded effect dimensions and offsets for rasterized layers',()=>{
   const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app.js'),'utf8');
-  assert.match(source,/new ImageData\\(new Uint8ClampedArray\\(effectResult\\.data\\),\\s*effectWidth,\\s*effectHeight\\)/);
-  assert.match(source,/x:\\s*Number\\(layer\\.left\\s*\\|\\|\\s*0\\)\\s*\\+\\s*Number\\(effectOffset\\.x\\s*\\|\\|\\s*0\\)/);
-  assert.match(source,/y:\\s*Number\\(layer\\.top\\s*\\|\\|\\s*0\\)\\s*\\+\\s*Number\\(effectOffset\\.y\\s*\\|\\|\\s*0\\)/);
+  assert.match(source,/new ImageData\(new Uint8ClampedArray\(effectResult\.data\),\s*effectWidth,\s*effectHeight\)/);
+  assert.match(source,/x:\s*Number\(layer\.left\s*\|\|\s*0\)\s*\+\s*Number\(effectOffset\.x\s*\|\|\s*0\)/);
+  assert.match(source,/y:\s*Number\(layer\.top\s*\|\|\s*0\)\s*\+\s*Number\(effectOffset\.y\s*\|\|\s*0\)/);
 });
