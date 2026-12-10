@@ -4,6 +4,7 @@ import { readFile, mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve, extname, sep } from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { deflateSync } from 'node:zlib';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
@@ -56,6 +57,29 @@ function png(width=48,height=48) {
     chunk('IHDR',ihdr), chunk('IDAT',deflateSync(raw)), chunk('IEND',Buffer.alloc(0))
   ]);
 }
+
+function zipStore(entries) {
+  const locals=[],centrals=[];let offset=0;
+  const join=items=>Buffer.concat(items.map(x=>Buffer.from(x)));
+  for(const [name,value] of entries){
+    const filename=Buffer.from(name),data=Buffer.from(value),crc=crc32(data);
+    const local=Buffer.alloc(30),lv=new DataView(local.buffer,local.byteOffset,local.byteLength);
+    lv.setUint32(0,0x04034b50,true);lv.setUint16(4,20,true);lv.setUint16(6,0x800,true);
+    lv.setUint32(14,crc,true);lv.setUint32(18,data.length,true);lv.setUint32(22,data.length,true);
+    lv.setUint16(26,filename.length,true);
+    locals.push(local,filename,data);
+    const central=Buffer.alloc(46),cv=new DataView(central.buffer,central.byteOffset,central.byteLength);
+    cv.setUint32(0,0x02014b50,true);cv.setUint16(4,20,true);cv.setUint16(6,20,true);
+    cv.setUint16(8,0x800,true);cv.setUint32(16,crc,true);cv.setUint32(20,data.length,true);
+    cv.setUint32(24,data.length,true);cv.setUint16(28,filename.length,true);cv.setUint32(42,offset,true);
+    centrals.push(central,filename);offset+=local.length+filename.length+data.length;
+  }
+  const directory=join(centrals),end=Buffer.alloc(22),ev=new DataView(end.buffer,end.byteOffset,end.byteLength);
+  ev.setUint32(0,0x06054b50,true);ev.setUint16(8,entries.length,true);ev.setUint16(10,entries.length,true);
+  ev.setUint32(12,directory.length,true);ev.setUint32(16,offset,true);
+  return join([...locals,directory,end]);
+}
+
 function skeleton(names) {
   return {
     skeleton:{spine:'4.3.26',images:'./images/'},
@@ -194,6 +218,80 @@ try {
   const fallback=await verifyZip(fallbackDownload,outDir);
   assert.equal(fallback.exported.skeleton.spine,'4.3.26');
   assert.equal(fallback.exported.slots.find(slot=>slot.attachment==='clip').attachment,'clip');
+
+  // A saved binary .spine project plus its relative texture folder must import
+  // through the licensed server without Chrome Native Messaging or Bridge.
+  await page.route('https://spine-mask-native-gateway.vladyslavchaplygin.workers.dev/v2/**',async route=>{
+    const request=route.request(),url=new URL(request.url()),method=request.method();
+    const cors={
+      'access-control-allow-origin':'http://127.0.0.1:4173',
+      'access-control-allow-methods':'GET,POST,PUT,DELETE,OPTIONS',
+      'access-control-allow-headers':'authorization,content-type,x-chunk-sha256',
+      'access-control-max-age':'600'
+    };
+    if(method==='OPTIONS'){await route.fulfill({status:204,headers:cors,body:''});return;}
+    const json=(status,data)=>route.fulfill({status,headers:{...cors,'content-type':'application/json'},body:JSON.stringify(data)});
+    if(url.pathname==='/v2/sessions'&&method==='POST'){
+      assert.equal(JSON.parse(request.postData()||'{}').mode,'native-roundtrip');
+      await json(201,{id:'89b67ac5-3d5b-4887-99ae-838ecc7c7e80',uploadToken:'source-write',resultToken:'source-read',
+        partBytes:4194304,maxParts:16,maxBytes:67108864});return;
+    }
+    if(url.pathname.endsWith('/input/0')&&method==='PUT'){
+      const body=request.postDataBuffer();
+      assert.ok(body?.length>0);
+      assert.equal(request.headers()['x-chunk-sha256'],createHash('sha256').update(body).digest('hex'));
+      page.__spineSourceHash=createHash('sha256').update(body).digest('hex');
+      await json(202,{part:0,bytes:body.length});return;
+    }
+    if(url.pathname.endsWith('/commit')&&method==='POST'){
+      assert.ok(page.__spineSourceHash);
+      await json(202,{status:'queued'});return;
+    }
+    if(url.pathname.endsWith('/status')&&method==='GET'){
+      const inputSha=page.__spineSourceHash;
+      const outputSha=createHash('sha256').update(nativeImportZip).digest('hex');
+      await json(200,{status:'ready',parts:1,size:nativeImportZip.length,sha256:outputSha,inputSha256:inputSha,
+        receipt:{mode:'native-roundtrip',spineVersion:'4.3.26',sourceSha256:inputSha,inputSha256:inputSha,
+          resultSha256:outputSha,nativeImportVerified:true,nativeExportVerified:true,animationsPreserved:true,
+          clippingAttachments:0,originalAssetsRetained:1,vertices:0}});return;
+    }
+    if(url.pathname.endsWith('/result/0')&&method==='GET'){
+      await route.fulfill({status:200,headers:{...cors,'content-type':'application/octet-stream'},body:nativeImportZip});return;
+    }
+    if(url.pathname.endsWith('/89b67ac5-3d5b-4887-99ae-838ecc7c7e80')&&method==='DELETE'){
+      await json(200,{status:'deleted'});return;
+    }
+    await json(404,{error:'unexpected_test_route'});
+  });
+  const convertedScene={
+    skeleton:{spine:'4.3.26',images:'./images/',width:48,height:48},
+    bones:[{name:'root'}],
+    slots:[{name:'button',bone:'root',attachment:'fr'}],
+    skins:[{name:'default',attachments:{button:{fr:{type:'region',path:'editable/btn_again/fr',width:48,height:48}}}}],
+    animations:{idle:{}}
+  };
+  const nativeImportZip=zipStore([
+    ['project.spine',Buffer.from('NATIVE_SPINE_PROJECT_BINARY_4_3_26')],
+    ['export/scene.json',Buffer.from(JSON.stringify(convertedScene))],
+    ['images/editable/btn_again/fr.png',png()]
+  ]);
+  await page.reload({waitUntil:'domcontentloaded'});
+  const imported=await page.evaluate(async textureBytes=>{
+    const project=new File([new Uint8Array(64).fill(7)],'totalwin.spine',{type:'application/octet-stream'});
+    Object.defineProperty(project,'webkitRelativePath',{value:'total win/totalwin.spine'});
+    const texture=new File([new Uint8Array(textureBytes)],'fr.png',{type:'image/png'});
+    Object.defineProperty(texture,'webkitRelativePath',{value:'total win/editable/btn_again/fr.png'});
+    return window.SpineMaskAgentControl.loadFiles([project,texture]);
+  },[...png()]);
+  assert.equal(imported.status,'loaded');
+  assert.equal(imported.mode,'spine-native');
+  const importedObjects=await page.evaluate(()=>window.SpineMaskAgentControl.getSelectableObjects());
+  assert.equal(importedObjects.length,1);
+  assert.equal(importedObjects[0].path,'editable/btn_again/fr');
+  assert.match(await page.locator('#status').textContent(),/no Bridge required/i);
+  assert.equal(await page.locator('#bridge-setup').evaluate(el=>el.open),false);
+  await page.unroute('https://spine-mask-native-gateway.vladyslavchaplygin.workers.dev/v2/**');
+
   assert.ok(!errors.length,'browser runtime errors: '+errors.join('; '));
   console.log('SPINE_MASK_TOOL_CHROMIUM_E2E_PASS',JSON.stringify({
     single:{selected:1,zipEntries:single.entries.length},
