@@ -316,7 +316,7 @@ async function decode(file) {
 
 // Import ordinary project files or a ZIP without sending source bytes anywhere.
 // ZIP entries are validated from the central directory before decompression.
-async function unpackSpineZip(file) {
+async function unpackSpineZip(file,{prefix="",extensions=null}={}) {
   const maxArchive=128*1024*1024, maxFiles=240, maxEntry=32*1024*1024;
   if(file.size>maxArchive) throw Error("ZIP exceeds 128 MB. Open its folder instead.");
   const buf=new Uint8Array(await file.arrayBuffer()), dv=new DataView(buf.buffer);
@@ -341,8 +341,13 @@ async function unpackSpineZip(file) {
     if(nameEnd+extra+comment>buf.length)throw Error("Truncated ZIP directory.");
     const entryName=new TextDecoder().decode(buf.subarray(cursor+46,nameEnd)).replace(/\\/g,"/");
     cursor=nameEnd+extra+comment;
-    if(entryName.endsWith("/")||entryName.startsWith("__MACOSX/")||!supported.test(entryName))continue;
+    if(entryName.endsWith("/")||entryName.startsWith("__MACOSX/"))continue;
     if(entryName.startsWith("/")||entryName.split("/").some(part=>part===".."||part==="."))throw Error("Unsafe ZIP entry path.");
+    if(prefix&&!entryName.startsWith(prefix))continue;
+    const relativeName=prefix?entryName.slice(prefix.length):entryName;
+    if(!relativeName||!supported.test(relativeName))continue;
+    const extension="."+relativeName.split(".").at(-1).toLowerCase();
+    if(extensions&&!extensions.includes(extension))continue;
     if(flags&1||![0,8].includes(method))throw Error("Encrypted or unsupported ZIP compression.");
     if(size>maxEntry||compressed>maxEntry||size+uncompressedTotal>maxArchive)
       throw Error("ZIP contains a file larger than the local import limit.");
@@ -363,13 +368,63 @@ async function unpackSpineZip(file) {
     if(decoded.length!==size||crc32(decoded)!==crc)
       throw Error("ZIP verification failed for "+entryName);
     uncompressedTotal+=size;
-    const name=entryName.split("/").at(-1);
+    const name=relativeName.split("/").at(-1);
     const mime=/\.png$/i.test(name)?"image/png":/\.webp$/i.test(name)?"image/webp":/\.jpe?g$/i.test(name)?"image/jpeg":"application/octet-stream";
-    files.push(new File([decoded],name,{type:mime,lastModified:file.lastModified}));
+    const extracted=new File([decoded],name,{type:mime,lastModified:file.lastModified});
+    Object.defineProperty(extracted,"webkitRelativePath",{value:prefix?prefix+relativeName:relativeName});
+    files.push(extracted);
   }
   if(!files.length)throw Error("ZIP has no Spine skeleton or region images.");
   return files;
 }
+
+async function buildNativeImportSourceZip(files,spineFile){
+  const paths=files.map(file=>String(file.webkitRelativePath||file.name).replace(/\\/g,"/"));
+  const directories=paths.map(path=>path.split("/").slice(0,-1));
+  let common=directories[0]||[];
+  for(const parts of directories.slice(1)){
+    let i=0;while(i<common.length&&i<parts.length&&common[i]===parts[i])i++;
+    common=common.slice(0,i);
+  }
+  const prefix=common.length?common.join("/")+"/":"";
+  if(!files.some(file=>file.webkitRelativePath)&&files.length>1)
+    throw Error("Choose the saved Spine project folder or its ZIP so texture paths stay intact.");
+  const entries=[],seen=new Set();let total=0,projectCount=0,imageCount=0;
+  for(let i=0;i<files.length;i++){
+    const file=files[i],path=paths[i].startsWith(prefix)?paths[i].slice(prefix.length):paths[i];
+    const ext="."+path.split(".").at(-1).toLowerCase();
+    if(![".spine",".png",".webp",".jpg",".jpeg",".atlas"].includes(ext))continue;
+    if(!path||path.startsWith("/")||path.includes("\\")||path.split("/").some(part=>!part||part==="."||part==="..")||path.includes(":"))
+      throw Error("Unsafe Spine project asset path.");
+    const key=path.toLowerCase();if(seen.has(key))throw Error("Duplicate project asset path: "+path);
+    seen.add(key);
+    if(file===spineFile)projectCount++;
+    if([".png",".webp",".jpg",".jpeg"].includes(ext))imageCount++;
+    const data=new Uint8Array(await file.arrayBuffer());total+=data.length;
+    if(total>64*1024*1024)throw Error("Spine project exceeds the 64 MiB server conversion limit.");
+    entries.push([path,data]);
+  }
+  if(projectCount!==1||imageCount<1)throw Error("The saved .spine project and its source textures are required.");
+  if(entries.length>240)throw Error("Spine project contains too many assets.");
+  return zipMemory(entries);
+}
+
+async function convertSpineProjectOnServer(files,spineFile){
+  const zip=await buildNativeImportSourceZip(files,spineFile);
+  status("Converting saved .spine and its textures with licensed Spine Editor 4.3.26…");
+  const job=await submitSpineProject(zip,basename(spineFile.name)+"-source.zip","native-roundtrip");
+  state.linuxCI={id:job.id,status:"queued",mode:"native-roundtrip"};
+  const native=await pollSpineResult(job,{onStatus:report=>{
+    state.linuxCI={id:job.id,status:report.status,mode:"native-roundtrip"};
+    if(report.status==="queued")status("Server-side Spine 4.3.26 import is running: "+job.id);
+  }});
+  const converted=new File([native.bytes],"converted-spine-project.zip",{type:"application/zip"});
+  const skeleton=await unpackSpineZip(converted,{prefix:"export/",extensions:[".json"]});
+  const images=await unpackSpineZip(converted,{prefix:"images/",extensions:[".png",".webp",".jpg",".jpeg"]});
+  if(skeleton.length!==1||!images.length)throw Error("Spine Editor conversion did not return JSON and source textures.");
+  return [...skeleton,...images];
+}
+
 async function importProjectFiles(fileList, replace=false) {
   const selected=Array.from(fileList||[]);
   if(!selected.length)return {status:"empty"};
@@ -378,6 +433,22 @@ async function importProjectFiles(fileList, replace=false) {
     for(const file of selected){
       if(/\.zip$/i.test(file.name))imported.push(...await unpackSpineZip(file));
       else imported.push(file);
+    }
+    const spineFiles=imported.filter(file=>/\.spine$/i.test(file.name));
+    let hasSkeletonJson=false;
+    for(const file of imported.filter(file=>/\.json$/i.test(file.name))){
+      try{const data=JSON.parse(await file.text());if(Array.isArray(data.slots)&&data.skins){hasSkeletonJson=true;break;}}
+      catch{}
+    }
+    if(spineFiles.length&&!hasSkeletonJson){
+      if(spineFiles.length!==1)throw Error("Select exactly one .spine project per import.");
+      const converted=await convertSpineProjectOnServer(imported,spineFiles[0]);
+      if(replace)$("reset").click();
+      await addFiles(converted);
+      state.base=basename(spineFiles[0].name);
+      if(!state.json||!state.images.length)throw Error("Converted Spine project is missing its skeleton or textures.");
+      status("Spine 4.3.26 project imported. Scene preview and region selection are ready; no Bridge required.");
+      return {status:"loaded",mode:"spine-native",skeleton:true,imageCount:state.images.length};
     }
     if(replace)$("reset").click();
     await addFiles(imported);
