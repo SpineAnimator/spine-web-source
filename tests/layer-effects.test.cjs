@@ -130,3 +130,28 @@ test('global light angle controls the drop-shadow direction',()=>{
   assert.ok(alphaAt(pad+2,pad+2)>0);
   assert.equal(alphaAt(pad-2,pad+2),0);
 });
+
+test('drop-shadow choke is spread percentage and blur uses the remaining size',()=>{
+  const result=rasterizeLayerEffects({width:1,height:1,data:new Uint8ClampedArray([255,255,255,255]),effects:{
+    dropShadow:[{enabled:true,size:{value:10,units:'Pixels'},distance:{value:0,units:'Pixels'},
+      choke:{value:50,units:'Pixels'},angle:0,opacity:1,color:{r:0,g:0,b:0},blendMode:'normal'}]
+  }});
+  assert.deepEqual(result.unsupported,[]);
+  assert.deepEqual(result.offset,{x:-12,y:-12});
+  assert.equal(result.width,25);
+  const pad=-result.offset.x;
+  const alphaAt=(x,y)=>result.data[(y*result.width+x)*4+3];
+  assert.ok(alphaAt(pad+10,pad)>0);
+  assert.equal(alphaAt(pad+11,pad),0);
+});
+
+test('fractional drop-shadow spread preserves antialiased edge coverage',()=>{
+  const result=rasterizeLayerEffects({width:1,height:1,data:new Uint8ClampedArray([255,255,255,255]),effects:{
+    dropShadow:[{enabled:true,size:{value:10,units:'Pixels'},distance:{value:0,units:'Pixels'},
+      choke:{value:95,units:'Pixels'},angle:0,opacity:1,color:{r:0,g:0,b:0},blendMode:'normal'}]
+  }});
+  assert.deepEqual(result.unsupported,[]);
+  const pad=-result.offset.x;
+  const edgeAlpha=result.data[(pad*result.width+pad+10)*4+3];
+  assert.ok(Math.abs(edgeAlpha-128)<=1);
+});
