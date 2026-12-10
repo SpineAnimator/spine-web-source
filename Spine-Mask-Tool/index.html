@@ -245,9 +245,8 @@ body:not(.agent-mode) .toolbar h1{font-size:1.1rem}
         <div class="row bridge-actions">
           <button id="bridge-refresh" type="button">Import open Spine project</button>
           <button id="bridge-choose" type="button">Choose local Spine project</button>
-          <a class="install-button" id="bridge-install" href="https://github.com/SpineAnimator/Spine-Resize/releases/download/spine-mask-bridge-v1/Spine-Mask-Resize-Bridge.zip" target="_blank" rel="noopener noreferrer" download>Install Bridge</a>
         </div>
-        <details class="helper" id="bridge-setup">
+        <details class="helper" id="bridge-setup" hidden>
           <summary>Bridge setup</summary>
           <p>Download and open the installer for your operating system:</p>
           <ul>
@@ -283,13 +282,12 @@ body:not(.agent-mode) .toolbar h1{font-size:1.1rem}
   </section>
   <div class="quick-action">
     <div class="quick-buttons">
-      <button id="quick-from-spine" type="button">Spine</button>
+      <button id="quick-from-spine" type="button">Project folder</button>
       <button id="do-all" class="primary" type="button">Make Mask</button>
     </div>
     <p id="quick-bridge-status" class="quick-bridge-status" role="status" aria-live="polite" hidden></p>
     <div class="quick-bridge-actions">
-      <button id="quick-choose-project" type="button" hidden>Choose Spine project</button>
-      <a id="quick-install-bridge" href="https://github.com/SpineAnimator/Spine-Resize/releases/download/spine-mask-bridge-v1/Spine-Mask-Resize-Bridge.zip" target="_blank" rel="noopener noreferrer" download>Install Bridge</a>
+      <button id="quick-choose-project" type="button" hidden>Choose project folder or ZIP</button>
     </div>
   </div>
   <div class="actions">
