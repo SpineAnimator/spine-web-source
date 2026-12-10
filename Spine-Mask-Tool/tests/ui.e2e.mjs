@@ -156,10 +156,12 @@ try {
   assert.equal(await modeToggle.getAttribute('aria-expanded'),'true');
   assert.equal(await page.locator('#agent-controls').isVisible(),true,
     'Agents mode must expose the full advanced controls');
-  for(const selector of ['#bridge-refresh','#bridge-choose','#bridge-install','#native-preview','#linux-verify']){
+  for(const selector of ['#bridge-refresh','#bridge-choose','#native-preview','#linux-verify']){
     assert.equal(await page.locator(selector).isVisible(),true,
       'Agents mode must preserve '+selector);
   }
+  assert.equal(await page.locator('#bridge-install,#quick-install-bridge').count(),0,
+    'End users must not need to install a Bridge manually.');
   assert.equal(await page.locator('#quick-from-spine').isVisible(),false,
     'quick controls must not overlap the advanced Agents interface');
   await modeToggle.click();
