@@ -31,10 +31,12 @@ test("the Make Mask UI wires the safe default and explains empty selection", () 
   assert.match(app, /if\s*\(state\.json\s*&&\s*!state\.selectedChoiceIndexes\.size\)[\s\S]*?Select an object/);
 });
 
-test("quick Spine bridge health checks fail fast so browser file fallback is reachable", () => {
+test("saved .spine import uses the licensed server and skips automatic Bridge probing", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  assert.match(app, /requestBridge\("ping",\{\},auto\?1200:2500\)/);
-  assert.match(app, /quickPickerArmed\s*=\s*true;\s*\$\("project-files"\)\.click\(\)/);
+  assert.match(app, /submitSpineProject\(zip,[^,]+,"native-roundtrip"\)/);
+  assert.match(app, /\$\("quick-from-spine"\)\.addEventListener\("click",\s*\(\)\s*=>\s*\{\s*\$\("project-folder"\)\.click\(\)/);
+  assert.match(app, /no Bridge required/i);
+  assert.doesNotMatch(app, /setTimeout\(\(\)=>void connectEditor\(true\),500\)/);
 });
 
 
