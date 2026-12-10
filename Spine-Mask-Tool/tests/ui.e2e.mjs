@@ -197,16 +197,15 @@ try {
   const multi=await makeZip(page,outDir);
   assert.equal(multi.exported.skeleton.spine,'4.3.26');
 
-  // The one-button path starts with no imported project, prefers the local
-  // Bridge, then opens the project picker and automatically exports after
-  // selection when Native Messaging is unavailable in the browser runner.
+  // The one-button path starts with no imported project and opens the browser
+  // file picker directly; no local Bridge or manual installation is required.
   await page.reload({waitUntil:'domcontentloaded'});
   await page.locator('#do-all').waitFor({state:'visible'});
   await page.locator('#do-all').click();
   const chooseFiles=page.locator('#quick-choose-project');
   await chooseFiles.waitFor({state:'visible',timeout:15000});
-  assert.equal(await chooseFiles.textContent(),'Choose project files',
-    'unavailable Bridge must expose an explicit user-gesture file-picker fallback');
+  assert.equal(await chooseFiles.textContent(),'Choose project ZIP or JSON + images',
+    'the no-Bridge path must expose an explicit user-gesture file picker');
   const chooserPromise=page.waitForEvent('filechooser',{timeout:10000});
   const fallbackDownloadPromise=page.waitForEvent('download',{timeout:45000});
   await chooseFiles.click();
