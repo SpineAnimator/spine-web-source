@@ -119,7 +119,8 @@ assert.match(app,/outputSha256:native.outputSha256/);
 assert.match(app,/receipt:native.receipt/);
 assert.ok(app.includes('linux:{status:"ready",id:native.jobId'));
 assert.match(app,/id:native.jobId/);
-assert.match(html,/id="quick-install-bridge"/);
+assert.doesNotMatch(html,/id="quick-install-bridge"|id="bridge-install"/);
+assert.match(app,/\$\("quick-from-spine"\)\.addEventListener\("click",\s*\(\)\s*=>\s*\{\s*\$\("project-folder"\)\.click\(\)/);
 assert.match(html,/id="quick-from-spine"/);
 console.log('MASK_SIMPLE_AND_AGENT_MODE_PRESERVATION_PASS');
 
