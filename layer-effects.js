@@ -112,34 +112,66 @@
     }
     return out;
   }
+  function gaussianBlurAlpha(source,width,height,radius){
+    const total=Math.floor(radius);
+    if(total<=0)return source;
+    const base=Math.floor(total/3),remainder=total-base*3;
+    const passes=[base+(remainder>0?1:0),base+(remainder>1?1:0),base];
+    let output=source;
+    for(const passRadius of passes)if(passRadius>0)output=boxBlurAlpha(output,width,height,passRadius);
+    return output;
+  }
+  function maxFilterLine(line,width,radius){
+    const whole=Math.floor(radius),fraction=radius-whole;
+    const output=new Float32Array(width),deque=new Int32Array(width+1);
+    let head=0,tail=0,right=-1;
+    for(let x=0;x<width;x++){
+      const left=x-whole,rightBound=x+whole;
+      while(right<rightBound&&right+1<width){
+        right++;
+        const value=line[right];
+        while(tail>head&&line[deque[tail-1]]<=value)tail--;
+        deque[tail++]=right;
+      }
+      while(head<tail&&deque[head]<left)head++;
+      let value=tail>head?line[deque[head]]:0;
+      if(fraction>0){
+        if(left-1>=0)value=Math.max(value,line[left-1]*fraction);
+        if(rightBound+1<width)value=Math.max(value,line[rightBound+1]*fraction);
+      }
+      output[x]=value;
+    }
+    return output;
+  }
   function dilateAlpha(source,width,height,radius){
     if(radius<=0)return source;
-    const whole=Math.floor(radius),fraction=radius-whole;
-    function pass(input,w,h,horizontal){
-      const output=new Float32Array(input.length),lineLength=horizontal?w:h,lineCount=horizontal?h:w;
-      for(let line=0;line<lineCount;line++){
-        const deque=new Int32Array(lineLength+1);let head=0,tail=0,right=-1;
-        const at=i=>horizontal?line*w+i:i*w+line;
-        for(let i=0;i<lineLength;i++){
-          const left=i-whole,rightBound=i+whole;
-          while(right<rightBound&&right+1<lineLength){
-            right++;
-            const value=input[at(right)];
-            while(tail>head&&input[at(deque[tail-1])]<=value)tail--;
-            deque[tail++]=right;
+    const output=new Float32Array(source.length),maxDy=Math.ceil(radius);
+    for(let sourceY=0;sourceY<height;sourceY++){
+      const line=source.subarray(sourceY*width,(sourceY+1)*width);
+      let hasAlpha=false;
+      for(let x=0;x<width;x++)if(line[x]>0){hasAlpha=true;break;}
+      if(!hasAlpha)continue;
+      for(let dy=-maxDy;dy<=maxDy;dy++){
+        const targetY=sourceY+dy;
+        if(targetY<0||targetY>=height)continue;
+        const absY=Math.abs(dy);
+        if(absY<=radius){
+          const horizontalRadius=Math.sqrt(Math.max(0,radius*radius-absY*absY));
+          const filtered=maxFilterLine(line,width,horizontalRadius);
+          const row=targetY*width;
+          for(let x=0;x<width;x++)if(filtered[x]>output[row+x])output[row+x]=filtered[x];
+        }else{
+          const edgeCoverage=clamp(radius+1-absY);
+          if(edgeCoverage<=0)continue;
+          const row=targetY*width;
+          for(let x=0;x<width;x++){
+            const value=line[x]*edgeCoverage;
+            if(value>output[row+x])output[row+x]=value;
           }
-          while(head<tail&&deque[head]<left)head++;
-          let value=tail>head?input[at(deque[head])]:0;
-          if(fraction>0){
-            if(left-1>=0)value=Math.max(value,input[at(left-1)]*fraction);
-            if(rightBound+1<lineLength)value=Math.max(value,input[at(rightBound+1)]*fraction);
-          }
-          output[at(i)]=value;
         }
       }
-      return output;
     }
-    return pass(pass(source,width,height,true),width,height,false);
+    return output;
   }
   function measure(effectValue,resolutionScale){
     const object=effectValue&&typeof effectValue==='object'&&Object.prototype.hasOwnProperty.call(effectValue,'value');
@@ -186,7 +218,7 @@
       mask[index]=Math.max(mask[index],alpha);
     }
     const spread=dilateAlpha(mask,outWidth,outHeight,spreadRadius);
-    const blurred=boxBlurAlpha(spread,outWidth,outHeight,Math.floor(blurRadius));
+    const blurred=gaussianBlurAlpha(spread,outWidth,outHeight,blurRadius);
     const output=new Uint8ClampedArray(outWidth*outHeight*4);
     for(let i=0;i<blurred.length;i++){
       const alpha=clamp(blurred[i]*opacity);
