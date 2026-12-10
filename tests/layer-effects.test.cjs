@@ -71,3 +71,39 @@ test('PSD source uses expanded effect dimensions and offsets for rasterized laye
   assert.match(source,/x:\s*Number\(layer\.left\s*\|\|\s*0\)\s*\+\s*Number\(effectOffset\.x\s*\|\|\s*0\)/);
   assert.match(source,/y:\s*Number\(layer\.top\s*\|\|\s*0\)\s*\+\s*Number\(effectOffset\.y\s*\|\|\s*0\)/);
 });
+
+test('drop-shadow measurements honor pixel units and preserve the editor canvas origin',()=>{
+  const data=new Uint8ClampedArray([255,255,255,255]);
+  const result=rasterizeLayerEffects({width:1,height:1,data,resolutionScale:300/72,effects:{
+    dropShadow:[{enabled:true,size:{value:2,units:'Pixels'},distance:{value:3,units:'Pixels'},
+      choke:{value:0,units:'Pixels'},angle:0,opacity:0.65,color:{r:51,g:1,b:0},blendMode:'normal'}]
+  }});
+  assert.deepEqual(result.unsupported,[]);
+  assert.deepEqual(result.offset,{x:-7,y:-7});
+  assert.equal(result.width,15);
+  assert.equal(result.height,15);
+});
+
+test('unitless drop-shadow measurements use the document resolution fallback',()=>{
+  const data=new Uint8ClampedArray([255,255,255,255]);
+  const result=rasterizeLayerEffects({width:1,height:1,data,resolutionScale:300/72,effects:{
+    dropShadow:[{enabled:true,size:2,distance:3,choke:0,angle:0,opacity:0.65,color:{r:51,g:1,b:0},blendMode:'normal'}]
+  }});
+  assert.deepEqual(result.unsupported,[]);
+  assert.deepEqual(result.offset,{x:-23,y:-23});
+  assert.equal(result.width,47);
+  assert.equal(result.height,47);
+});
+
+test('PSD effect scale contributes antialiasing padding for rasterized drop shadows',()=>{
+  const data=new Uint8ClampedArray([255,255,255,255]);
+  const result=rasterizeLayerEffects({width:1,height:1,data,effects:{
+    scale:1,
+    dropShadow:[{enabled:true,size:{value:2,units:'Pixels'},distance:{value:3,units:'Pixels'},
+      choke:{value:0,units:'Pixels'},angle:4,opacity:0.65,color:{r:51,g:1,b:0},blendMode:'normal'}]
+  }});
+  assert.deepEqual(result.unsupported,[]);
+  assert.deepEqual(result.offset,{x:-8,y:-8});
+  assert.equal(result.width,17);
+  assert.equal(result.height,17);
+});
