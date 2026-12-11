@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 
 const source = fs.readFileSync(new URL("../core.js", import.meta.url), "utf8");
-const { availableRegions, resolveMeshGeometry } = await import(
+const { availableRegions, resolveMeshGeometry, getUnambiguousRegionIndex } = await import(
   "data:text/javascript;base64," + Buffer.from(source).toString("base64")
 );
 
@@ -28,6 +28,7 @@ test("attachment picker exposes Region, Mesh and Linked Mesh without hiding laye
   const choices = availableRegions(project);
   assert.deepEqual(choices.map(choice => choice.type), ["region", "mesh", "linkedmesh"]);
   assert.deepEqual(choices.map(choice => choice.attachment), ["region", "mesh", "linked"]);
+  assert.equal(getUnambiguousRegionIndex(choices.filter(choice => choice.type === "mesh")), -1, "Mesh must never be silently auto-selected as a Region");
 });
 
 test("mesh geometry resolves UVs, triangles and unweighted vertices", () => {
@@ -82,4 +83,18 @@ test("the picker labels mesh attachments and refuses unsafe rectangular fallback
   assert.match(app, /Mesh rasterization is not enabled yet/);
   assert.match(app, /c\.type==="mesh"\|\|c\.type==="linkedmesh"/);
   assert.match(app, /c\.attachment\s*\+\s*" · "\s*\+\s*\(c\.type\s*\|\|\s*"region"\)/);
+});
+
+test("same-named attachments in separate skins remain separate selectable choices", () => {
+  const multiSkin = structuredClone(project);
+  multiSkin.skins.push({
+    name: "alternate",
+    attachments: { body: {
+      region: { type: "region", path: "alternate-region.png", width: 10, height: 10 }
+    } }
+  });
+  const choices = availableRegions(multiSkin);
+  assert.equal(choices.filter(choice => choice.attachment === "region").length, 2);
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(app, /k=c\.skin\+"\|\+"\+c\.slot\+"\|\+"\+c\.attachment\+"\|\+"\+c\.path/);
 });
