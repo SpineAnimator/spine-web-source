@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 
 const source = await readFile(new URL("../core.js", import.meta.url), "utf8");
 const moduleUrl = "data:text/javascript;base64," + Buffer.from(source).toString("base64");
-const { availableRegions, resolveMeshGeometry, getUnambiguousRegionIndex, interpolateMeshInfluences } = await import(moduleUrl);
+const { availableRegions, resolveMeshGeometry, getUnambiguousRegionIndex, interpolateMeshInfluences, exportLocalEditorMultiMask } = await import(moduleUrl);
 
 const bones = [{ name: "root" }, { name: "arm", parent: "root" }];
 const baseMesh = {
@@ -168,4 +168,32 @@ test("selection tree deduplication preserves same attachment across different sk
     { skin: "default", slot: "body-slot", attachment: "body", path: "body", marker: 3 }
   ];
   assert.deepEqual(uniqueRegionChoices(choices).map(choice => choice.marker), [1, 2]);
+});
+
+
+test("weighted clipping export preserves six bone influences per vertex", () => {
+  const manyBones = Array.from({ length: 6 }, (_, index) => ({ name: "bone-" + index }));
+  const json = {
+    bones: manyBones,
+    slots: [{ name: "body-slot", bone: "bone-0", attachment: "body" }],
+    skins: [{ name: "default", attachments: { "body-slot": { body: { type: "mesh" } } } }]
+  };
+  const weightedVertices = Array.from({ length: 3 }, () => ({
+    influences: manyBones.map((_, boneIndex) => ({
+      boneIndex, x: boneIndex + 1, y: boneIndex + 2, weight: 1 / 6
+    }))
+  }));
+  const result = exportLocalEditorMultiMask(
+    json, ["body-slot"], [[0, 0], [10, 0], [0, 10]],
+    "bone-0", "body-slot", "body-slot", weightedVertices
+  );
+  const clip = result.json.skins[0].attachments[result.clippingSlot].clip;
+  assert.equal(clip.vertexCount, 3);
+  let cursor = 0;
+  for (let vertex = 0; vertex < clip.vertexCount; vertex++) {
+    const influenceCount = clip.vertices[cursor++];
+    assert.equal(influenceCount, 6);
+    cursor += influenceCount * 4;
+  }
+  assert.equal(cursor, clip.vertices.length);
 });
