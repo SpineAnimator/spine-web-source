@@ -721,6 +721,61 @@ export function uniqueRegionChoices(choices) {
   });
 }
 
+// Convert the Spine bone array into a renderable forest. Malformed parent
+// references and cycles are detached visibly instead of silently hiding layers.
+export function buildBoneHierarchy(bones) {
+  const warnings = [];
+  const records = Array.isArray(bones) ? bones : [];
+  const byName = new Map();
+  for (const bone of records) {
+    if (!bone || typeof bone !== "object" || typeof bone.name !== "string" || !bone.name.trim()) {
+      warnings.push("Ignored a malformed bone record.");
+      continue;
+    }
+    if (byName.has(bone.name)) {
+      warnings.push("Ignored duplicate bone name: " + bone.name);
+      continue;
+    }
+    byName.set(bone.name, bone);
+  }
+  if (!byName.size) warnings.push("No bones are present in the skeleton.");
+
+  const nodes = new Map([...byName].map(([name, bone]) => [name, {
+    name, bone, children: [], orphaned: false
+  }]));
+  const roots = [];
+  for (const [name, bone] of byName) {
+    const parentName = typeof bone.parent === "string" ? bone.parent : "";
+    const node = nodes.get(name);
+    if (!parentName) {
+      roots.push(node);
+      continue;
+    }
+    if (!nodes.has(parentName)) {
+      node.orphaned = true;
+      roots.push(node);
+      warnings.push("Bone " + name + " references missing parent " + parentName + ".");
+      continue;
+    }
+    let cursor = parentName, cycle = false;
+    const visited = new Set();
+    while (cursor && nodes.has(cursor) && !visited.has(cursor)) {
+      if (cursor === name) { cycle = true; break; }
+      visited.add(cursor);
+      const parent = byName.get(cursor);
+      cursor = typeof parent?.parent === "string" ? parent.parent : "";
+    }
+    if (cycle) {
+      node.orphaned = true;
+      roots.push(node);
+      warnings.push("Bone parent cycle detected at " + name + ".");
+      continue;
+    }
+    nodes.get(parentName).children.push(node);
+  }
+  return { roots, warnings };
+}
+
 export function availableRegions(json) {
   const result = [];
   if (!json || !Array.isArray(json.slots)) return result;
