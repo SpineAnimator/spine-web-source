@@ -581,8 +581,11 @@ export function availableRegions(json) {
     Object.entries(json.skins || {}).map(([name, attachments]) => ({ name, attachments }));
   for (const skin of skins) for (const [slot, names] of Object.entries(skin.attachments || {}))
     for (const [attachment, data] of Object.entries(names || {}))
-      if (!data.type || data.type === "region") result.push({
-        skin: skin.name || "default", slot, attachment, path: data.path || attachment, data
+      // Keep drawable Spine attachments in the hierarchy. Mesh and linkedmesh
+      // are selectable layers, not rectangular region images.
+      if (!data.type || ["region", "mesh", "linkedmesh"].includes(data.type)) result.push({
+        skin: skin.name || "default", slot, attachment, path: data.path || attachment, data,
+        attachmentType: data.type || "region"
       });
   return result;
 }
