@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 
 const source = await readFile(new URL("../core.js", import.meta.url), "utf8");
 const moduleUrl = "data:text/javascript;base64," + Buffer.from(source).toString("base64");
-const { availableRegions, resolveMeshGeometry } = await import(moduleUrl);
+const { availableRegions, resolveMeshGeometry, getUnambiguousRegionIndex } = await import(moduleUrl);
 
 const bones = [{ name: "root" }, { name: "arm", parent: "root" }];
 const baseMesh = {
@@ -27,6 +27,16 @@ test("layer tree includes Region, Mesh and Linked Mesh attachments", () => {
     linked: { type: "linkedmesh", parent: "mesh" }
   }));
   assert.deepEqual(choices.map(choice => choice.attachmentType), ["region", "mesh", "linkedmesh"]);
+});
+
+test("does not auto-select a lone Mesh as though it were a Region", () => {
+  assert.equal(getUnambiguousRegionIndex([{
+    slot: "body-slot", attachment: "mesh", path: "body",
+    attachmentType: "mesh", data: baseMesh
+  }]), -1);
+  assert.equal(getUnambiguousRegionIndex([{
+    slot: "body-slot", attachment: "region", path: "body"
+  }]), 0);
 });
 
 test("resolves unweighted mesh vertices and triangle indices", () => {
