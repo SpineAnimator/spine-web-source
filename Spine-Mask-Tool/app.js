@@ -319,54 +319,93 @@ function pointThroughMatrix(matrix,point){
 // Spine 4.3 supports weighted clipping vertices. Assign each outline point to
 // the selected source bone whose visible texel generated the nearest contour
 // point, then express that point in the source bone's setup-pose coordinates.
+function closestTriangleWeights(point,a,b,c){
+ const cross=(u,v)=>u[0]*v[1]-u[1]*v[0];
+ const ab=[b[0]-a[0],b[1]-a[1]],ac=[c[0]-a[0],c[1]-a[1]],ap=[point[0]-a[0],point[1]-a[1]];
+ const denominator=cross(ab,ac);
+ if(Math.abs(denominator)<1e-10)return null;
+ const wb=cross(ap,ac)/denominator,wc=cross(ab,ap)/denominator,wa=1-wb-wc;
+ if(wa>=0&&wb>=0&&wc>=0)return{distance:0,weights:[wa,wb,wc]};
+ const segment=(p,q,i,j)=>{
+  const dx=q[0]-p[0],dy=q[1]-p[1],length=dx*dx+dy*dy;
+  const t=length?Math.max(0,Math.min(1,((point[0]-p[0])*dx+(point[1]-p[1])*dy)/length)):0;
+  const x=p[0]+dx*t,y=p[1]+dy*t;
+  const weights=[0,0,0];weights[i]=1-t;weights[j]=t;
+  return{distance:(point[0]-x)**2+(point[1]-y)**2,weights};
+ };
+ const candidates=[segment(a,b,0,1),segment(b,c,1,2),segment(c,a,2,0)];
+ return candidates.reduce((best,item)=>item.distance<best.distance?item:best);
+}
+function interpolateMeshInfluences(triangle,weights){
+ const merged=new Map();
+ for(let i=0;i<3;i++)for(const influence of triangle.vertices[i].influences){
+  const amount=weights[i]*influence.weight;
+  if(amount<=0)continue;
+  const current=merged.get(influence.boneIndex)||{boneIndex:influence.boneIndex,weight:0,x:0,y:0};
+  current.weight+=amount;current.x+=influence.x*amount;current.y+=influence.y*amount;
+  merged.set(influence.boneIndex,current);
+ }
+ const top=[...merged.values()].sort((a,b)=>b.weight-a.weight).slice(0,4);
+ const total=top.reduce((sum,item)=>sum+item.weight,0);
+ if(!total)throw Error("Could not interpolate weighted Mesh vertices.");
+ return{influences:top.map(item=>({boneIndex:item.boneIndex,x:item.x/item.weight,y:item.y/item.weight,weight:item.weight/total}))};
+}
+// Assign each clipping vertex to the nearest source geometry. Mesh vertices
+// inherit interpolated source influences so the clipping polygon follows the
+// deforming mesh instead of remaining a rectangular rigid approximation.
 function weightedMaskVertices(composition,maskPoints){
  const bones=state.json.bones||[],worldFromClip=composition.boneData.cache.get(composition.clipBone);
  if(!worldFromClip)throw Error("Common clipping bone transform is unavailable.");
  const sources=composition.items.map(item=>{
-  const boneIndex=bones.findIndex(b=>b.name===item.boneName);
-  if(boneIndex<0)throw Error("Selected image bone is missing from the skeleton.");
-  const imageCanvas=document.createElement("canvas");
-  imageCanvas.width=item.im.width;imageCanvas.height=item.im.height;
-  const imageContext=imageCanvas.getContext("2d",{willReadFrequently:true});
-  imageContext.drawImage(item.im,0,0);
+  if(item.meshTriangles)return{...item};
+  const boneIndex=item.boneIndices[0];
+  const imageCanvas=document.createElement("canvas");imageCanvas.width=item.im.width;imageCanvas.height=item.im.height;
+  const imageContext=imageCanvas.getContext("2d",{willReadFrequently:true});imageContext.drawImage(item.im,0,0);
   const alpha=imageContext.getImageData(0,0,imageCanvas.width,imageCanvas.height).data;
   const boneWorld=composition.boneData.cache.get(item.boneName);
   if(!boneWorld)throw Error("Selected image bone transform is unavailable.");
-  return{
-   ...item,boneIndex,alpha,imageFromClip:invertMatrix(item.m),
-   boneFromClip:multiplyMatrix(invertMatrix(boneWorld),worldFromClip)
-  };
+  return{...item,boneIndex,alpha,imageFromClip:invertMatrix(item.m),
+   boneFromClip:multiplyMatrix(invertMatrix(boneWorld),worldFromClip)};
  });
  return maskPoints.map(([px,py])=>{
   const point=[composition.minX+px/composition.scale,composition.maxY-py/composition.scale];
   let best=null;
   for(const source of sources){
-   const imagePoint=pointThroughMatrix(source.imageFromClip,point);
-   const baseX=Math.floor(imagePoint[0]),baseY=Math.floor(imagePoint[1]);
-   let nearest=null;
-   for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){
-    const x=baseX+dx,y=baseY+dy;
-    if(x<0||y<0||x>=source.im.width||y>=source.im.height)continue;
-    if(source.alpha[(y*source.im.width+x)*4+3]<8)continue;
-    const candidate=pointThroughMatrix(source.m,[x+0.5,y+0.5]);
-    const distance=(candidate[0]-point[0])**2+(candidate[1]-point[1])**2;
-    if(!nearest||distance<nearest.distance)nearest={distance};
+   let candidate=null;
+   if(source.meshTriangles){
+    for(const triangle of source.meshTriangles){
+     const nearest=closestTriangleWeights(point,...triangle.points);
+     if(!nearest)continue;
+     if(!candidate||nearest.distance<candidate.distance)
+      candidate={distance:nearest.distance,influences:interpolateMeshInfluences(triangle,nearest.weights)};
+    }
+   }else{
+    const imagePoint=pointThroughMatrix(source.imageFromClip,point);
+    const baseX=Math.floor(imagePoint[0]),baseY=Math.floor(imagePoint[1]);
+    let nearest=null;
+    for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){
+     const x=baseX+dx,y=baseY+dy;
+     if(x<0||y<0||x>=source.im.width||y>=source.im.height)continue;
+     if(source.alpha[(y*source.im.width+x)*4+3]<8)continue;
+     const projected=pointThroughMatrix(source.m,[x+0.5,y+0.5]);
+     const distance=(projected[0]-point[0])**2+(projected[1]-point[1])**2;
+     if(!nearest||distance<nearest.distance)nearest={distance};
+    }
+    if(!nearest){
+     const x=Math.max(0,Math.min(source.im.width-1,imagePoint[0]));
+     const y=Math.max(0,Math.min(source.im.height-1,imagePoint[1]));
+     const projected=pointThroughMatrix(source.m,[x+0.5,y+0.5]);
+     nearest={distance:(projected[0]-point[0])**2+(projected[1]-point[1])**2};
+    }
+    const local=pointThroughMatrix(source.boneFromClip,point);
+    candidate={distance:nearest.distance,influences:[{boneIndex:source.boneIndex,x:local[0],y:local[1],weight:1}]};
    }
-   // Bridge/slit contour points may lie in the transparent gap between images.
-   // In that case, bind to the nearest edge of the closest selected region.
-   if(!nearest){
-    const x=Math.max(0,Math.min(source.im.width-1,imagePoint[0]));
-    const y=Math.max(0,Math.min(source.im.height-1,imagePoint[1]));
-    const candidate=pointThroughMatrix(source.m,[x+0.5,y+0.5]);
-    nearest={distance:(candidate[0]-point[0])**2+(candidate[1]-point[1])**2};
-   }
-   if(!best||nearest.distance<best.distance||
-      (nearest.distance===best.distance&&source.slotIndex>best.source.slotIndex))
-    best={distance:nearest.distance,source};
+   if(candidate&&(!best||candidate.distance<best.distance||
+      (candidate.distance===best.distance&&source.slotIndex>best.source.slotIndex)))
+    best={...candidate,source};
   }
-  if(!best)throw Error("Could not assign a clipping vertex to a selected image bone.");
-  const local=pointThroughMatrix(best.source.boneFromClip,point);
-  return{influences:[{boneIndex:best.source.boneIndex,x:local[0],y:local[1],weight:1}]};
+  if(!best)throw Error("Could not assign a clipping vertex to a selected attachment.");
+  return{influences:best.influences};
  });
 }
 async function generateSelectedObjects(){
