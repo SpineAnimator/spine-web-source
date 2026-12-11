@@ -346,7 +346,8 @@ function interpolateMeshInfluences(triangle,weights){
   current.weight+=amount;current.x+=influence.x*amount;current.y+=influence.y*amount;
   merged.set(influence.boneIndex,current);
  }
- const top=[...merged.values()].sort((a,b)=>b.weight-a.weight).slice(0,4);
+ const top=[...merged.values()].sort((a,b)=>b.weight-a.weight);
+ if(top.length>12)throw Error("A Mesh triangle blends more than 12 bones at one clipping vertex; simplify the source rig.");
  const total=top.reduce((sum,item)=>sum+item.weight,0);
  if(!total)throw Error("Could not interpolate weighted Mesh vertices.");
  return{influences:top.map(item=>({boneIndex:item.boneIndex,x:item.x/item.weight,y:item.y/item.weight,weight:item.weight/total}))};
