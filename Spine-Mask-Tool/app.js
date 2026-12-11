@@ -1,4 +1,4 @@
-import { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, maskVertices, getUnambiguousRegionIndex, uniqueRegionChoices, parseSpineAtlas, findAtlasRegion, resolveMeshGeometry, interpolateMeshInfluences } from "./core.js?v=mesh-geometry-20261211";
+import { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, maskVertices, getUnambiguousRegionIndex, buildBoneHierarchy, uniqueRegionChoices, parseSpineAtlas, findAtlasRegion, resolveMeshGeometry, interpolateMeshInfluences } from "./core.js?v=mesh-geometry-20261211";
 import { submitSpineProject, pollSpineResult } from "./linux-api.js?v=spine-binary-server-import-20261210";
 
 const $ = id => document.getElementById(id);
@@ -185,14 +185,25 @@ function renderSelectionTree(){
  }
  const automaticIndex = getUnambiguousRegionIndex(state.treeChoices);
  if (automaticIndex >= 0) state.selectedChoiceIndexes.add(state.treeChoices[automaticIndex].choiceIndex);
- const children=new Map();for(const b of state.json.bones||[]){const p=b.parent||"";if(!children.has(p))children.set(p,[]);children.get(p).push(b);}
+ const hierarchy=buildBoneHierarchy(state.json.bones);
+ const boneNames=new Set((state.json.bones||[]).filter(b=>b&&typeof b.name==="string").map(b=>b.name));
  const entriesForSlot=name=>state.treeChoices.filter(e=>e.choice.slot===name);
  const makeRow=(parent,label,type,id,keys,level)=>{const row=document.createElement("label");row.className="tree-row";row.style.setProperty("--depth",level);const input=document.createElement("input");input.type="checkbox";input.disabled=!keys().length;input.dataset.treeType=type;input.dataset.treeId=id;const span=document.createElement("span");span.textContent=label;row.append(input,span);parent.append(row);input.addEventListener("change",()=>{root.removeAttribute("data-auto-selected");for(const k of keys()){if(input.checked)state.selectedChoiceIndexes.add(k);else state.selectedChoiceIndexes.delete(k);}syncTreeChecks();clearResult();state.editorOpenResult=null;state.actionErrorLabel=null;updateMakeButton();});return input;};
- const drawBone=(bone,parent,level)=>{const branch=document.createElement("div");branch.className="tree-branch";parent.append(branch);const d=descendantsOf(bone.name);const own=state.treeChoices.filter(e=>{const s=slots.find(x=>x.name===e.choice.slot);return s&&d.has(s.bone);});makeRow(branch,bone.name,"bone",bone.name,()=>own.map(e=>e.choiceIndex),level);const nested=document.createElement("div");nested.className="tree-children";branch.append(nested);
-  for(const slot of slots.filter(s=>s.bone===bone.name)){const entries=entriesForSlot(slot.name);if(!entries.length)continue;makeRow(nested,slot.name,"slot",slot.name,()=>entries.map(e=>e.choiceIndex),level+1);const sub=document.createElement("div");sub.className="tree-children";nested.append(sub);for(const e of entries)makeRow(sub,e.choice.attachment,"attachment",String(e.choiceIndex),()=>[e.choiceIndex],level+2);}
-  for(const child of children.get(bone.name)||[])drawBone(child,nested,level+1);
+ const drawSlot=(slot,parent,level)=>{const entries=entriesForSlot(slot.name);if(!entries.length)return;makeRow(parent,slot.name,"slot",slot.name,()=>entries.map(e=>e.choiceIndex),level);const sub=document.createElement("div");sub.className="tree-children";parent.append(sub);for(const e of entries)makeRow(sub,e.choice.attachment,"attachment",String(e.choiceIndex),()=>[e.choiceIndex],level+1);};
+ const drawBone=(node,parent,level)=>{const bone=node.bone;const branch=document.createElement("div");branch.className="tree-branch";parent.append(branch);const d=descendantsOf(node.name);const own=state.treeChoices.filter(e=>{const s=slots.find(x=>x.name===e.choice.slot);return s&&d.has(s.bone);});makeRow(branch,node.name+(node.orphaned?" (orphaned)":""),"bone",node.name,()=>own.map(e=>e.choiceIndex),level);const nested=document.createElement("div");nested.className="tree-children";branch.append(nested);
+  for(const slot of slots.filter(s=>s.bone===bone.name))drawSlot(slot,nested,level+1);
+  for(const child of node.children)drawBone(child,nested,level+1);
  };
- const boneNames=new Set((state.json.bones||[]).map(b=>b.name));for(const b of state.json.bones||[])if(!b.parent||!boneNames.has(b.parent))drawBone(b,root,0);
+ for(const node of hierarchy.roots)drawBone(node,root,0);
+ const unbound=slots.filter(slot=>!boneNames.has(slot.bone));
+ const unboundEntries=unbound.filter(slot=>entriesForSlot(slot.name).length);
+ if(unboundEntries.length){
+  const branch=document.createElement("div");branch.className="tree-branch tree-unbound";root.append(branch);
+  const heading=document.createElement("div");heading.className="tree-row";const text=document.createElement("span");text.textContent="Unbound slots";heading.append(text);branch.append(heading);
+  const nested=document.createElement("div");nested.className="tree-children";branch.append(nested);
+  for(const slot of unboundEntries)drawSlot(slot,nested,1);
+ }
+ root.dataset.hierarchyWarnings=hierarchy.warnings.join(" ");
  if (automaticIndex >= 0) root.dataset.autoSelected = "true";
  else root.removeAttribute("data-auto-selected");
  syncTreeChecks();
