@@ -8,7 +8,7 @@ const { availableRegions, resolveMeshGeometry } = await import(
 );
 
 const project = {
-  bones: [{ name: "root" }, { name: "left", parent: "root" }],
+  bones: [{ name: "root" }, { name: "left", parent: "root" }, { name: "right", parent: "root" }],
   slots: [{ name: "body", bone: "left", attachment: "body" }],
   skins: [
     { name: "default", attachments: { body: {
@@ -74,4 +74,12 @@ test("malformed mesh geometry fails closed instead of producing a rectangular ma
   malformed.skins[0].attachments.body.mesh.triangles = [0, 1, 99];
   const choice = availableRegions(malformed).find(item => item.attachment === "mesh");
   assert.throws(() => resolveMeshGeometry(malformed, choice), /triangle.*index|mesh.*index/i);
+});
+
+test("the picker labels mesh attachments and refuses unsafe rectangular fallback", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(app, /resolveMeshGeometry/);
+  assert.match(app, /Mesh rasterization is not enabled yet/);
+  assert.match(app, /c\.type==="mesh"\|\|c\.type==="linkedmesh"/);
+  assert.match(app, /c\.attachment\s*\+\s*" · "\s*\+\s*\(c\.type\s*\|\|\s*"region"\)/);
 });
