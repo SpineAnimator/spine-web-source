@@ -271,7 +271,7 @@ function composeSelectedArtwork(entries){
   if(!slot)throw Error("Selected Spine slot is missing: "+c.slot);
   const isMesh=c.attachmentType==="mesh"||c.attachmentType==="linkedmesh"||c.data?.type==="mesh"||c.data?.type==="linkedmesh";
   if(isMesh){
-   const geometry=resolveMeshGeometry(state.json,c);if(hasMeshDeformTimeline(c,geometry))throw Error("This Mesh has animated deform keys. Setup-pose mask generation is blocked to avoid a clipping contour that diverges during animation.");const meshChoice={...c,path:geometry.path},asset=sourceForChoice(meshChoice);
+   const geometry=resolveMeshGeometry(state.json,c);if(hasMeshDeformTimeline(c,geometry))throw Error("This Mesh has animated deform keys. Setup-pose mask generation is blocked to avoid a clipping contour that diverges during animation.");for(const vertex of geometry.vertices)for(const influence of vertex.influences){let bone=influence.boneIndex===null?bd.bones.get(slot.bone):bd.bones.get(state.json.bones[influence.boneIndex]?.name);while(bone){if(bone.transform&&bone.transform!=="normal")throw Error("Mesh skinning does not support the inheritance mode "+bone.transform+" on bone "+bone.name+".");bone=bone.parent?bd.bones.get(bone.parent):null;}}const meshChoice={...c,path:geometry.path},asset=sourceForChoice(meshChoice);
    if(!asset)throw Error("Missing texture for Mesh "+c.attachment+" (Spine path: "+geometry.path+"). Import the matching atlas page PNG or texture.");
    const vertices=geometry.vertices.map(vertex=>transformMeshVertex(vertex,slot.bone,bd,inv));
    const im=asset.image;
