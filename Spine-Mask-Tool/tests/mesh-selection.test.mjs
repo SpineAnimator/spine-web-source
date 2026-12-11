@@ -98,3 +98,36 @@ test("same-named attachments in separate skins remain separate selectable choice
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   assert.ok(app.includes('k=c.skin+"|"+c.slot+"|"+c.attachment+"|"+c.path'));
 });
+
+test("linked mesh resolves a parent attachment from its declared skin", () => {
+  const crossSkin = structuredClone(project);
+  crossSkin.skins.push({
+    name: "base-mesh",
+    attachments: { body: {
+      source: {
+        type: "mesh", path: "source.png",
+        uvs: [0, 0, 1, 0, 1, 1],
+        triangles: [0, 1, 2],
+        vertices: [0, 0, 5, 0, 0, 5]
+      }
+    } }
+  });
+  crossSkin.skins[0].attachments.body.linked.skin = "base-mesh";
+  crossSkin.skins[0].attachments.body.linked.parent = "source";
+  const choice = availableRegions(crossSkin).find(item => item.attachment === "linked");
+  const mesh = resolveMeshGeometry(crossSkin, choice);
+  assert.equal(mesh.path, "linked.png");
+  assert.deepEqual(mesh.triangles, [0, 1, 2]);
+});
+
+test("weighted mesh rejects non-normalized bone weights", () => {
+  const malformed = structuredClone(project);
+  malformed.skins[0].attachments.body.mesh.vertices = [
+    1, 1, -5, -5, 0.5,
+    1, 1, 5, -5, 1,
+    1, 1, 5, 5, 1,
+    1, 1, -5, 5, 1
+  ];
+  const choice = availableRegions(malformed).find(item => item.attachment === "mesh");
+  assert.throws(() => resolveMeshGeometry(malformed, choice), /weights must sum to 1/i);
+});
