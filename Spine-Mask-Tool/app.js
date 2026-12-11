@@ -284,6 +284,9 @@ function composeSelectedArtwork(entries){
    for(let i=0;i<mesh.triangles.length;i+=3){
     const indices=mesh.triangles.slice(i,i+3);
     const triPoints=indices.map(index=>points[index]);
+    const area=(triPoints[1][0]-triPoints[0][0])*(triPoints[2][1]-triPoints[0][1])-
+      (triPoints[2][0]-triPoints[0][0])*(triPoints[1][1]-triPoints[0][1]);
+    if(Math.abs(area)<1e-10)throw Error("Mesh triangle has degenerate vertex geometry.");
     const uvs=indices.map(index=>[mesh.uvs[index*2],mesh.uvs[index*2+1]]);
     triangles.push({points:triPoints,uvs,vertices:indices.map(index=>mesh.vertices[index])});
    }
