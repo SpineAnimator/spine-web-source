@@ -604,7 +604,7 @@ export function resolveMeshGeometry(json, choice) {
         ...parent,
         path: data.path || parent.path || sourceName,
         linked: true,
-        deform: data.timelines !== false && data.deform !== false && parent.deform !== false,
+        deform: data.timelines !== false && data.deform !== false && (!parent.linked || parent.deform !== false),
         sourceSkin: parent.sourceSkin,
         sourceSlot: parent.sourceSlot,
         sourceAttachment: parent.sourceAttachment
