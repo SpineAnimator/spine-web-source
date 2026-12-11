@@ -300,12 +300,50 @@ function pointThroughMatrix(matrix,point){
 // Spine 4.3 supports weighted clipping vertices. Assign each outline point to
 // the selected source bone whose visible texel generated the nearest contour
 // point, then express that point in the source bone's setup-pose coordinates.
+function barycentricWeights(point,a,b,c){
+ const v0=[b[0]-a[0],b[1]-a[1]],v1=[c[0]-a[0],c[1]-a[1]],v2=[point[0]-a[0],point[1]-a[1]];
+ const den=v0[0]*v1[1]-v1[0]*v0[1];
+ if(Math.abs(den)<1e-10)return null;
+ const v=(v2[0]*v1[1]-v1[0]*v2[1])/den,w=(v0[0]*v2[1]-v2[0]*v2[1])/den;
+ const raw=[1-v-w,v,w],clamped=raw.map(value=>Math.max(0,value)),sum=clamped.reduce((x,y)=>x+y,0);
+ if(!sum)return null;
+ const weights=clamped.map(value=>value/sum);
+ const projected=[a[0]*weights[0]+b[0]*weights[1]+c[0]*weights[2],a[1]*weights[0]+b[1]*weights[1]+c[1]*weights[2]];
+ return{weights,distance:(projected[0]-point[0])**2+(projected[1]-point[1])**2};
+}
+function meshClipInfluenceAt(source,point){
+ const {triangles,vertices}=source.mesh;let best=null;
+ for(let i=0;i<triangles.length;i+=3){
+  const ids=triangles.slice(i,i+3),coords=ids.map(index=>source.mesh.vertices[index]);
+  const bary=barycentricWeights(point,...coords);if(!bary)continue;
+  if(!best||bary.distance<best.distance)best={...bary,ids};
+ }
+ if(!best)return null;
+ const merged=new Map(),bones=state.json.bones||[];
+ for(let k=0;k<3;k++){
+  const vertex=vertices[best.ids[k]],factor=best.weights[k];
+  for(const influence of vertex.influences){
+   const boneIndex=influence.boneIndex===null?source.boneIndex:influence.boneIndex;
+   const weight=factor*influence.weight;if(weight<=1e-8)continue;
+   const item=merged.get(boneIndex)||{boneIndex,x:0,y:0,weight:0};
+   item.x+=influence.x*weight;item.y+=influence.y*weight;item.weight+=weight;merged.set(boneIndex,item);
+  }
+ }
+ const influences=[...merged.values()].filter(item=>item.weight>1e-6)
+  .map(item=>({...item,x:item.x/item.weight,y:item.y/item.weight}))
+  .sort((x,y)=>y.weight-x.weight).slice(0,4);
+ const total=influences.reduce((sum,item)=>sum+item.weight,0);
+ if(!total) return null;
+ for(const influence of influences)influence.weight/=total;
+ return{distance:best.distance,influences};
+}
 function weightedMaskVertices(composition,maskPoints){
  const bones=state.json.bones||[],worldFromClip=composition.boneData.cache.get(composition.clipBone);
  if(!worldFromClip)throw Error("Common clipping bone transform is unavailable.");
  const sources=composition.items.map(item=>{
   const boneIndex=bones.findIndex(b=>b.name===item.boneName);
   if(boneIndex<0)throw Error("Selected image bone is missing from the skeleton.");
+  if(item.meshAttachment)return{...item,boneIndex,mesh:item.mesh};
   const imageCanvas=document.createElement("canvas");
   imageCanvas.width=item.im.width;imageCanvas.height=item.im.height;
   const imageContext=imageCanvas.getContext("2d",{willReadFrequently:true});
@@ -313,18 +351,22 @@ function weightedMaskVertices(composition,maskPoints){
   const alpha=imageContext.getImageData(0,0,imageCanvas.width,imageCanvas.height).data;
   const boneWorld=composition.boneData.cache.get(item.boneName);
   if(!boneWorld)throw Error("Selected image bone transform is unavailable.");
-  return{
-   ...item,boneIndex,alpha,imageFromClip:invertMatrix(item.m),
-   boneFromClip:multiplyMatrix(invertMatrix(boneWorld),worldFromClip)
-  };
+  return{...item,boneIndex,alpha,imageFromClip:invertMatrix(item.m),
+   boneFromClip:multiplyMatrix(invertMatrix(boneWorld),worldFromClip)};
  });
  return maskPoints.map(([px,py])=>{
   const point=[composition.minX+px/composition.scale,composition.maxY-py/composition.scale];
-  let best=null;
+  let bestMesh=null,bestRegion=null;
   for(const source of sources){
+   if(source.meshAttachment){
+    const candidate=meshClipInfluenceAt(source,point);
+    if(candidate&&(!bestMesh||candidate.distance<bestMesh.distance||
+       (candidate.distance===bestMesh.distance&&source.slotIndex>bestMesh.source.slotIndex)))
+      bestMesh={...candidate,source};
+    continue;
+   }
    const imagePoint=pointThroughMatrix(source.imageFromClip,point);
-   const baseX=Math.floor(imagePoint[0]),baseY=Math.floor(imagePoint[1]);
-   let nearest=null;
+   const baseX=Math.floor(imagePoint[0]),baseY=Math.floor(imagePoint[1]);let nearest=null;
    for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){
     const x=baseX+dx,y=baseY+dy;
     if(x<0||y<0||x>=source.im.width||y>=source.im.height)continue;
@@ -333,21 +375,21 @@ function weightedMaskVertices(composition,maskPoints){
     const distance=(candidate[0]-point[0])**2+(candidate[1]-point[1])**2;
     if(!nearest||distance<nearest.distance)nearest={distance};
    }
-   // Bridge/slit contour points may lie in the transparent gap between images.
-   // In that case, bind to the nearest edge of the closest selected region.
    if(!nearest){
     const x=Math.max(0,Math.min(source.im.width-1,imagePoint[0]));
     const y=Math.max(0,Math.min(source.im.height-1,imagePoint[1]));
     const candidate=pointThroughMatrix(source.m,[x+0.5,y+0.5]);
     nearest={distance:(candidate[0]-point[0])**2+(candidate[1]-point[1])**2};
    }
-   if(!best||nearest.distance<best.distance||
-      (nearest.distance===best.distance&&source.slotIndex>best.source.slotIndex))
-    best={distance:nearest.distance,source};
+   if(!bestRegion||nearest.distance<bestRegion.distance||
+      (nearest.distance===bestRegion.distance&&source.slotIndex>bestRegion.source.slotIndex))
+    bestRegion={...nearest,source};
   }
-  if(!best)throw Error("Could not assign a clipping vertex to a selected image bone.");
-  const local=pointThroughMatrix(best.source.boneFromClip,point);
-  return{influences:[{boneIndex:best.source.boneIndex,x:local[0],y:local[1],weight:1}]};
+  if(bestMesh&&(!bestRegion||bestMesh.distance<=bestRegion.distance+1e-6))
+   return{influences:bestMesh.influences};
+  if(!bestRegion)throw Error("Could not assign a clipping vertex to selected artwork.");
+  const local=pointThroughMatrix(bestRegion.source.boneFromClip,point);
+  return{influences:[{boneIndex:bestRegion.source.boneIndex,x:local[0],y:local[1],weight:1}]};
  });
 }
 async function generateSelectedObjects(){
@@ -355,7 +397,7 @@ async function generateSelectedObjects(){
  const c=composeSelectedArtwork(entries),ctx=c.canvas.getContext("2d",{willReadFrequently:true}),mask=imageMask(ctx.getImageData(0,0,c.canvas.width,c.canvas.height),{highlightFaces:$("highlight-edges").checked});
  const points=mask.points.map(([x,y])=>[c.minX+x/c.scale,c.maxY-y/c.scale]);
  const distinctBones=new Set(c.items.map(item=>item.boneName));
- const weighted=distinctBones.size>1?weightedMaskVertices(c,mask.points):null;
+ const hasWeightedMesh=c.items.some(item=>item.meshAttachment&&item.mesh.weighted);\n const weighted=(distinctBones.size>1||hasWeightedMesh)?weightedMaskVertices(c,mask.points):null;
  const out=exportLocalEditorMultiMask(state.json,c.selectedSlots,points,c.clipBone,c.firstSlot,c.lastSlot,weighted);
  state.source=c.canvas;state.sourceFile=null;state.result={mask,json:out.json,slot:out.clippingSlot,imageOnly:false,multi:true,selectedSlots:c.selectedSlots,clipBone:c.clipBone,weightedBones:distinctBones.size};
  showPreview(mask);$("download-json").disabled=false;$("native-preview").disabled=false;$("download-spine-zip").disabled=false;$("download-png").hidden=true;$("summary").textContent="ONE CLIPPING MASK · "+mask.stats.vertices+" vertices";status("Mask ready.");
