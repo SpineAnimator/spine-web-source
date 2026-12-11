@@ -255,7 +255,8 @@ function hasMeshDeformTimeline(choice,geometry){
  for(const animation of Object.values(animations)){
   const deform=animation.deform||animation.ffd||{};
   for(const skinName of skins)for(const attachmentName of slots){
-   const frames=deform?.[skinName]?.[choice.slot]?.[attachmentName];
+   const sourceSlot=geometry.sourceSlot||choice.slot;
+   const frames=deform?.[skinName]?.[sourceSlot]?.[attachmentName]||deform?.[skinName]?.[choice.slot]?.[attachmentName];
    if(Array.isArray(frames)&&frames.length)return true;
   }
  }
