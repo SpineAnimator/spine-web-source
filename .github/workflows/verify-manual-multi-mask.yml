@@ -13,6 +13,7 @@ on:
       - Spine-Mask-Tool/index.html
       - .github/workflows/verify-manual-multi-mask.yml
       - Spine-Mask-Tool/tools/manual-multi-browser-e2e.mjs
+      - Spine-Mask-Tool/tools/mesh-browser-e2e.mjs
       - Spine-Mask-Tool/tests/mask-executor.test.mjs
       - Spine-Mask-Tool/tools/test-bridge-save-result.mjs
   push:
@@ -28,6 +29,7 @@ on:
       - Spine-Mask-Tool/tests/reexport-cleans-generated-masks.test.mjs
       - Spine-Mask-Tool/index.html
       - Spine-Mask-Tool/tools/manual-multi-browser-e2e.mjs
+      - Spine-Mask-Tool/tools/mesh-browser-e2e.mjs
       - Spine-Mask-Tool/tests/ui.e2e.mjs
       - .github/workflows/verify-manual-multi-mask.yml
   workflow_dispatch:
