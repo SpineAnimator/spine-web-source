@@ -858,8 +858,8 @@ export function exportLocalEditorMultiMask(original, selectedSlots, points, clip
       throw Error("Weighted clipping vertices must match the polygon vertex count.");
     for(const vertex of weightedVertices){
       const influences=vertex?.influences;
-      if(!Array.isArray(influences)||influences.length<1||influences.length>4)
-        throw Error("Each weighted clipping vertex must have 1–4 bone influences.");
+      if(!Array.isArray(influences)||influences.length<1)
+        throw Error("Each weighted clipping vertex must have at least one bone influence.");
       let total=0;
       for(const influence of influences){
         if(!Number.isInteger(influence.boneIndex)||influence.boneIndex<0||influence.boneIndex>=bones.length||
