@@ -86,5 +86,5 @@ test("rejects weighted vertices whose bone indices are outside the skeleton", ()
   };
   assert.throws(() => resolveMeshGeometry(project({ malformed }), {
     skin: "default", slot: "body-slot", attachment: "malformed", data: malformed
-  }), /bone influence/);
+  }), /weighted Mesh vertex influence/);
 });
