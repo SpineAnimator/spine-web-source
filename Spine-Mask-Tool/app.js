@@ -178,8 +178,11 @@ function syncTreeChecks(){const root=$("selection-tree");if(!root)return;for(con
 function renderSelectionTree(){
  const root=$("selection-tree");if(!root)return;root.replaceChildren();state.selectedChoiceIndexes=new Set();state.treeChoices=[];
  if(!state.json)return;
- const slots=state.json.slots||[],seen=new Set();
- for(let i=0;i<(state.choices||[]).length;i++){const c=state.choices[i],k=c.slot+"|"+c.attachment+"|"+c.path;if(seen.has(k))continue;seen.add(k);state.treeChoices.push({choiceIndex:i,choice:c});}
+ const slots=state.json.slots||[];
+ for(const c of uniqueRegionChoices(state.choices||[])){
+  const choiceIndex=state.choices.indexOf(c);
+  state.treeChoices.push({choiceIndex,choice:c});
+ }
  const automaticIndex = getUnambiguousRegionIndex(state.treeChoices);
  if (automaticIndex >= 0) state.selectedChoiceIndexes.add(state.treeChoices[automaticIndex].choiceIndex);
  const children=new Map();for(const b of state.json.bones||[]){const p=b.parent||"";if(!children.has(p))children.set(p,[]);children.get(p).push(b);}
