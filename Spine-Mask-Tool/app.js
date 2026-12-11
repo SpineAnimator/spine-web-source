@@ -240,9 +240,10 @@ function composeSelectedArtwork(entries){
  const prepared=entries.map(entry=>{
   const choice=entry.choice,slot=slots.find(s=>s.name===choice.slot);
   if(!slot)throw Error("Selected Spine slot is missing: "+choice.slot);
-  const asset=sourceForChoice(choice);
-  if(!asset)throw Error("Missing texture for "+choice.attachment+" (Spine path: "+choice.path+"). Import the matching .atlas file and its page PNG, or an individual region PNG.");
   const mesh=choice.type==="mesh"||choice.type==="linkedmesh"?resolveMeshGeometry(state.json,choice):null;
+  const sourceChoice=mesh?{...choice,path:mesh.path}:choice;
+  const asset=sourceForChoice(sourceChoice);
+  if(!asset)throw Error("Missing texture for "+choice.attachment+" (Spine path: "+(mesh?.path||choice.path)+"). Import the matching .atlas file and its page PNG, or an individual region PNG.");
   return{choice,slot,asset,mesh,slotIndex:slots.findIndex(s=>s.name===slot.name)};
  });
  const boneNames=[];
