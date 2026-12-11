@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 
 const source = fs.readFileSync(new URL("../core.js", import.meta.url), "utf8");
-const { availableRegions, resolveMeshGeometry, getUnambiguousRegionIndex } = await import(
+const { availableRegions, resolveMeshGeometry, getUnambiguousRegionIndex, exportLocalEditorMultiMask } = await import(
   "data:text/javascript;base64," + Buffer.from(source).toString("base64")
 );
 
@@ -130,4 +130,26 @@ test("weighted mesh rejects non-normalized bone weights", () => {
   ];
   const choice = availableRegions(malformed).find(item => item.attachment === "mesh");
   assert.throws(() => resolveMeshGeometry(malformed, choice), /weights must sum to 1/i);
+});
+
+test("weighted clipping export preserves more than four valid bone influences", () => {
+  const bones = [{ name: "root" }, ...Array.from({ length: 5 }, (_, i) => ({ name: "bone" + i, parent: "root" }))];
+  const skeleton = {
+    skeleton: { spine: "4.3.26" },
+    bones,
+    slots: [{ name: "body", bone: "bone0", attachment: "body" }],
+    skins: [{ name: "default", attachments: { body: {
+      body: { type: "region", path: "body" }
+    } } }]
+  };
+  const influence = { influences: bones.slice(1).map((bone, i) => ({
+    boneIndex: i + 1, x: i, y: i + 1, weight: 0.2
+  })) };
+  const result = exportLocalEditorMultiMask(
+    skeleton, ["body"], [[0,0],[10,0],[0,10]], "root", "body", "body",
+    [influence, influence, influence]
+  );
+  const clip = result.json.skins[0].attachments.auto_mask_multi.clip;
+  assert.equal(clip.vertices[0], 5);
+  assert.equal(clip.vertexCount, 3);
 });
