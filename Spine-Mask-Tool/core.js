@@ -593,14 +593,15 @@ export function resolveMeshGeometry(json, choice) {
     if (!data) throw Error("Linked Mesh parent is missing: " + key);
     if (data.type === "linkedmesh") {
       if (!data.parent) throw Error("Linked Mesh has no parent attachment: " + attachmentName);
-      const parent = resolve(data.skin || skinName || "default", slotName, data.parent);
+      const parentSkin = data.skin || "default";
+      const parent = resolve(parentSkin, slotName, data.parent);
       chain.delete(key);
       return {
         ...parent,
         path: data.path || parent.path || data.parent,
         linked: true,
-        deform: data.deform === true,
-        sourceSkin: data.skin || skinName || "default",
+        deform: data.deform !== false,
+        sourceSkin: parentSkin,
         sourceAttachment: data.parent
       };
     }
@@ -668,6 +669,38 @@ export function resolveMeshGeometry(json, choice) {
     path: resolved.path, weighted: Array.isArray(data.bones), linked: resolved.linked,
     deform: resolved.deform, sourceSkin: resolved.sourceSkin,
     sourceAttachment: resolved.sourceAttachment, data };
+}
+
+
+// Preserve every bone influence when interpolating weighted mesh vertices
+// into a generated clipping polygon. Spine's JSON format does not cap this at four.
+export function interpolateMeshInfluences(vertices, vertexIndices, barycentric, fallbackBoneIndex) {
+  if (!Array.isArray(vertices) || !Array.isArray(vertexIndices) || vertexIndices.length !== 3 ||
+      !Array.isArray(barycentric) || barycentric.length !== 3)
+    throw new TypeError("Three mesh vertices and barycentric weights are required.");
+  const merged = new Map();
+  for (let k = 0; k < 3; k++) {
+    const vertex = vertices[vertexIndices[k]], factor = barycentric[k];
+    if (!vertex || !Array.isArray(vertex.influences) || !Number.isFinite(factor) || factor < 0)
+      throw new Error("Invalid mesh influence interpolation input.");
+    for (const influence of vertex.influences) {
+      const boneIndex = influence.boneIndex === null ? fallbackBoneIndex : influence.boneIndex;
+      const weight = factor * influence.weight;
+      if (!Number.isInteger(boneIndex) || boneIndex < 0 || !Number.isFinite(weight) || weight < 0) continue;
+      const item = merged.get(boneIndex) || { boneIndex, x: 0, y: 0, weight: 0 };
+      item.x += influence.x * weight;
+      item.y += influence.y * weight;
+      item.weight += weight;
+      merged.set(boneIndex, item);
+    }
+  }
+  const influences = [...merged.values()].filter(item => item.weight > 1e-6)
+    .map(item => ({ ...item, x: item.x / item.weight, y: item.y / item.weight }))
+    .sort((a, b) => b.weight - a.weight);
+  const total = influences.reduce((sum, item) => sum + item.weight, 0);
+  if (!total) return [];
+  for (const influence of influences) influence.weight /= total;
+  return influences;
 }
 
 export function availableRegions(json) {
