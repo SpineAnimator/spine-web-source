@@ -77,11 +77,12 @@ test("malformed mesh geometry fails closed instead of producing a rectangular ma
   assert.throws(() => resolveMeshGeometry(malformed, choice), /triangle.*index|mesh.*index/i);
 });
 
-test("the picker labels mesh attachments and refuses unsafe rectangular fallback", () => {
+test("the picker rasterizes Mesh by UV triangles and preserves deform weights", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   assert.ok(app.includes("resolveMeshGeometry"));
-  assert.ok(app.includes("Mesh rasterization is not enabled yet"));
-  assert.ok(app.includes('c.type==="mesh"||c.type==="linkedmesh"'));
+  assert.ok(app.includes("drawTexturedMeshTriangle"));
+  assert.ok(app.includes("interpolateMeshInfluences"));
+  assert.ok(app.includes("meshTriangles"));
   assert.ok(app.includes('e.choice.attachment+" · "+(e.choice.type||"region")+" ("+e.choice.skin+")'));
 });
 test("same-named attachments in separate skins remain separate selectable choices", () => {
