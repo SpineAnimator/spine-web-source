@@ -67,7 +67,7 @@ test("decodes weighted mesh bone counts, indices, coordinates and weights", () =
 });
 
 test("linked mesh inherits parent geometry but may override texture path", () => {
-  const linked = { type: "linkedmesh", parent: "base", path: "alternate-body", skin: "default", deform: true };
+  const linked = { type: "linkedmesh", source: "base", path: "alternate-body", skin: "default", timelines: true };
   const json = project({ base: baseMesh, linked });
   const result = resolveMeshGeometry(json, {
     skin: "default", slot: "body-slot", attachment: "linked", data: linked
@@ -82,7 +82,7 @@ test("rejects missing linked-mesh parents and malformed triangle indices", () =>
   const linked = { type: "linkedmesh", parent: "missing" };
   assert.throws(() => resolveMeshGeometry(project({ linked }), {
     skin: "default", slot: "body-slot", attachment: "linked", data: linked
-  }), /parent is missing/);
+  }), /parent is missing|Linked Mesh parent is missing/);
   const malformed = { ...baseMesh, triangles: [0, 1, 9] };
   assert.throws(() => resolveMeshGeometry(project({ malformed }), {
     skin: "default", slot: "body-slot", attachment: "malformed", data: malformed
@@ -107,7 +107,7 @@ test("linked mesh without skin resolves its parent from the default skin", () =>
     skins: [
       { name: "default", attachments: { "body-slot": { base: baseMesh } } },
       { name: "alternate", attachments: { "body-slot": {
-        linked: { type: "linkedmesh", parent: "base" }
+        linked: { type: "linkedmesh", source: "base" }
       } } }
     ]
   };
@@ -129,4 +129,32 @@ test("weighted clipping interpolation preserves more than four bone influences",
   const result = interpolateMeshInfluences(vertices, [0, 1, 2], [1 / 3, 1 / 3, 1 / 3], 0);
   assert.equal(result.length, 6);
   assert.ok(Math.abs(result.reduce((sum, item) => sum + item.weight, 0) - 1) < 1e-9);
+});
+
+
+test("Spine 4.3 Linked Mesh resolves source from a different slot", () => {
+  const json = {
+    bones,
+    slots: [{ name: "body-slot", bone: "root" }, { name: "source-slot", bone: "arm" }],
+    skins: [{ name: "default", attachments: {
+      "body-slot": { linked: { type: "linkedmesh", source: "base", slot: "source-slot", path: "alternate" } },
+      "source-slot": { base: baseMesh }
+    } }]
+  };
+  const linked = json.skins[0].attachments["body-slot"].linked;
+  const result = resolveMeshGeometry(json, {
+    skin: "default", slot: "body-slot", attachment: "linked", data: linked
+  });
+  assert.equal(result.sourceSlot, "source-slot");
+  assert.equal(result.sourceAttachment, "base");
+  assert.equal(result.path, "alternate");
+  assert.equal(result.vertices.length, 3);
+});
+
+test("Spine 4.3 Linked Mesh with timelines disabled does not inherit deform", () => {
+  const linked = { type: "linkedmesh", source: "base", timelines: false };
+  const result = resolveMeshGeometry(project({ base: baseMesh, linked }), {
+    skin: "default", slot: "body-slot", attachment: "linked", data: linked
+  });
+  assert.equal(result.deform, false);
 });
