@@ -604,10 +604,10 @@ export function resolveMeshGeometry(json, choice) {
         ...parent,
         path: data.path || parent.path || sourceName,
         linked: true,
-        deform: data.timelines !== false && data.deform !== false,
-        sourceSkin: parentSkin,
-        sourceSlot: parentSlot,
-        sourceAttachment: sourceName
+        deform: data.timelines !== false && data.deform !== false && parent.deform !== false,
+        sourceSkin: parent.sourceSkin,
+        sourceSlot: parent.sourceSlot,
+        sourceAttachment: parent.sourceAttachment
       };
     }
     if (data.type !== "mesh") throw Error("Linked Mesh parent is not a mesh: " + attachmentName);
@@ -644,7 +644,7 @@ export function resolveMeshGeometry(json, choice) {
     let boneCursor = 0, vertexCursor = 0;
     for (let i = 0; i < count; i++) {
       const boneCount = bones[boneCursor++];
-      if (!Number.isInteger(boneCount) || boneCount < 1 || boneCount > 64 ||
+      if (!Number.isInteger(boneCount) || boneCount < 1 ||
           boneCursor + boneCount > bones.length)
         throw Error("Invalid weighted Mesh bone indices.");
       const influences = [];
@@ -673,7 +673,7 @@ export function resolveMeshGeometry(json, choice) {
   return { vertices: output, uvs: uvs.slice(), triangles: triangles.slice(),
     path: resolved.path, weighted: Array.isArray(data.bones), linked: resolved.linked,
     deform: resolved.deform, sourceSkin: resolved.sourceSkin,
-    sourceAttachment: resolved.sourceAttachment, data };
+    sourceSlot: resolved.sourceSlot, sourceAttachment: resolved.sourceAttachment, data };
 }
 
 
