@@ -219,28 +219,76 @@ function setupBoneMatrices(){
  return{bones,cache};
 }
 function commonBone(names,data){const chains=names.map(n=>{const a=[];let b=data.bones.get(n);while(b){a.push(b.name);b=b.parent?data.bones.get(b.parent):null;}return a;});return(chains[0]||[]).find(n=>chains.every(c=>c.includes(n)));}
+function transformMeshVertex(vertex,slotBone,bd,clipInverse){
+ const bones=state.json.bones||[];
+ let x=0,y=0;
+ for(const influence of vertex.influences){
+  const boneName=influence.boneIndex===null?slotBone:bones[influence.boneIndex]?.name;
+  if(!boneName)throw Error("Mesh vertex references a missing bone.");
+  const matrix=bd.cache.get(boneName);
+  if(!matrix)throw Error("Mesh vertex bone transform is unavailable: "+boneName);
+  const point=pointThroughMatrix(matrix,[influence.x,influence.y]);
+  x+=point[0]*influence.weight;y+=point[1]*influence.weight;
+ }
+ return pointThroughMatrix(clipInverse,[x,y]);
+}
+function drawTexturedTriangle(ctx,image,uvs,points,scale,minX,maxY){
+ const src=uvs.map(([u,v])=>[u*image.width,(1-v)*image.height]);
+ const dst=points.map(([x,y])=>[(x-minX)*scale,(maxY-y)*scale]);
+ const [p0,p1,p2]=src,[q0,q1,q2]=dst;
+ const dx1=p1[0]-p0[0],dy1=p1[1]-p0[1],dx2=p2[0]-p0[0],dy2=p2[1]-p0[1];
+ const det=dx1*dy2-dx2*dy1;
+ if(Math.abs(det)<1e-8)return;
+ const qx1=q1[0]-q0[0],qy1=q1[1]-q0[1],qx2=q2[0]-q0[0],qy2=q2[1]-q0[1];
+ const a=(qx1*dy2-qx2*dy1)/det,c=(qx2*dx1-qx1*dx2)/det;
+ const b=(qy1*dy2-qy2*dy1)/det,d=(qy2*dx1-qy1*dx2)/det;
+ const e=q0[0]-a*p0[0]-c*p0[1],f=q0[1]-b*p0[0]-d*p0[1];
+ ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.beginPath();
+ ctx.moveTo(...dst[0]);ctx.lineTo(...dst[1]);ctx.lineTo(...dst[2]);ctx.closePath();ctx.clip();
+ ctx.setTransform(a,b,c,d,e,f);ctx.drawImage(image,0,0);ctx.restore();
+}
 function composeSelectedArtwork(entries){
  const slots=state.json.slots||[],bd=setupBoneMatrices(),selectedSlots=[...new Set(entries.map(e=>e.choice.slot))].sort((a,b)=>slots.findIndex(s=>s.name===a)-slots.findIndex(s=>s.name===b));
- const first=slots.findIndex(s=>s.name===selectedSlots[0]),last=slots.findIndex(s=>s.name===selectedSlots.at(-1));
  const names=selectedSlots.map(n=>slots.find(s=>s.name===n).bone),clipBone=commonBone(names,bd);if(!clipBone)throw Error("No common parent bone was found.");
- for(const name of names){
-  let bone=bd.bones.get(name);
-  while(bone){
-   if(bone.transform&&bone.transform!=="normal")
-    throw Error("Multi-bone masking does not yet support the inheritance mode "+bone.transform+" on bone "+bone.name+".");
-   bone=bone.parent?bd.bones.get(bone.parent):null;
-  }
- }
+ for(const name of names){let bone=bd.bones.get(name);while(bone){if(bone.transform&&bone.transform!=="normal")throw Error("Multi-bone masking does not yet support the inheritance mode "+bone.transform+" on bone "+bone.name+".");bone=bone.parent?bd.bones.get(bone.parent):null;}}
  const inv=invertMatrix(bd.cache.get(clipBone)),items=[];
- for(const e of entries){const c=e.choice,slot=slots.find(s=>s.name===c.slot);if(c.attachmentType==="mesh"||c.attachmentType==="linkedmesh"||c.data?.type==="mesh"||c.data?.type==="linkedmesh")throw Error("Mesh layer is selectable, but mesh UV/triangle rendering is not implemented yet. No incorrect rectangular mask was generated.");const asset=sourceForChoice(c);if(!asset)throw Error("Missing texture for "+c.attachment+" (Spine path: "+c.path+"). Import the matching .atlas file and its page PNG, or an individual region PNG.");const im=asset.image,d=c.data||{},w=Number(d.width)||im.width,h=Number(d.height)||im.height,r=(Number(d.rotation)||0)*Math.PI/180,sx=Number(d.scaleX??1),sy=Number(d.scaleY??1),co=Math.cos(r),si=Math.sin(r);
+ for(const e of entries){
+  const c=e.choice,slot=slots.find(s=>s.name===c.slot),slotIndex=slots.findIndex(s=>s.name===c.slot);
+  if(!slot)throw Error("Selected Spine slot is missing: "+c.slot);
+  const isMesh=c.attachmentType==="mesh"||c.attachmentType==="linkedmesh"||c.data?.type==="mesh"||c.data?.type==="linkedmesh";
+  if(isMesh){
+   const geometry=resolveMeshGeometry(state.json,c),meshChoice={...c,path:geometry.path},asset=sourceForChoice(meshChoice);
+   if(!asset)throw Error("Missing texture for Mesh "+c.attachment+" (Spine path: "+geometry.path+"). Import the matching atlas page PNG or texture.");
+   const vertices=geometry.vertices.map(vertex=>transformMeshVertex(vertex,slot.bone,bd,inv));
+   const im=asset.image;
+   const corners=vertices;
+   items.push({im,mesh:{...geometry,vertices,originalVertices:geometry.vertices},corners,boneName:slot.bone,slotIndex,meshAttachment:true});
+   continue;
+  }
+  const asset=sourceForChoice(c);if(!asset)throw Error("Missing texture for "+c.attachment+" (Spine path: "+c.path+"). Import the matching .atlas file and its page PNG, or an individual region PNG.");
+  const im=asset.image,d=c.data||{},w=Number(d.width)||im.width,h=Number(d.height)||im.height,r=(Number(d.rotation)||0)*Math.PI/180,sx=Number(d.scaleX??1),sy=Number(d.scaleY??1),co=Math.cos(r),si=Math.sin(r);
   const a=co*w*sx/im.width,b=si*w*sx/im.width,cc=si*h*sy/im.height,dd=-co*h*sy/im.height,x=Number(d.x)||0,y=Number(d.y)||0;
   const attach=[a,b,cc,dd,x-a*im.width/2-cc*im.height/2,y-b*im.width/2-dd*im.height/2],m=multiplyMatrix(inv,multiplyMatrix(bd.cache.get(slot.bone),attach));
-  const corners=[[0,0],[im.width,0],[0,im.height],[im.width,im.height]].map(([px,py])=>[m[0]*px+m[2]*py+m[4],m[1]*px+m[3]*py+m[5]]);items.push({im,m,corners,boneName:slot.bone,slotIndex:slots.findIndex(s=>s.name===slot.name)});
+  const corners=[[0,0],[im.width,0],[0,im.height],[im.width,im.height]].map(([px,py])=>[m[0]*px+m[2]*py+m[4],m[1]*px+m[3]*py+m[5]]);
+  items.push({im,m,corners,boneName:slot.bone,slotIndex,meshAttachment:false});
  }
- const xs=items.flatMap(x=>x.corners.map(p=>p[0])),ys=items.flatMap(x=>x.corners.map(p=>p[1])),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys),scale=Math.min(1,1400/Math.max(maxX-minX,maxY-minY)),width=Math.max(1,Math.ceil((maxX-minX)*scale)),height=Math.max(1,Math.ceil((maxY-minY)*scale));
+ const xs=items.flatMap(item=>item.corners.map(p=>p[0])),ys=items.flatMap(item=>item.corners.map(p=>p[1]));
+ if(!xs.length||!ys.length)throw Error("Selected attachments contain no drawable geometry.");
+ const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys),scale=Math.min(1,1400/Math.max(maxX-minX,maxY-minY)),width=Math.max(1,Math.ceil((maxX-minX)*scale)),height=Math.max(1,Math.ceil((maxY-minY)*scale));
  if(width*height>2400000)throw Error("Selected artwork too large.");
  const canvas=document.createElement("canvas");canvas.width=width;canvas.height=height;const ctx=canvas.getContext("2d",{willReadFrequently:true});
- for(const item of items){const m=item.m;ctx.setTransform(m[0]*scale,-m[1]*scale,m[2]*scale,-m[3]*scale,(m[4]-minX)*scale,(maxY-m[5])*scale);ctx.drawImage(item.im,0,0);}ctx.setTransform(1,0,0,1,0,0);
+ for(const item of items){
+  if(item.meshAttachment){
+   const {uvs,triangles,vertices}=item.mesh;
+   for(let i=0;i<triangles.length;i+=3){
+    const ids=triangles.slice(i,i+3),points=ids.map(index=>vertices[index]),tex=ids.map(index=>[uvs[index*2],uvs[index*2+1]]);
+    drawTexturedTriangle(ctx,item.im,tex,points,scale,minX,maxY);
+   }
+  }else{
+   const m=item.m;ctx.setTransform(m[0]*scale,-m[1]*scale,m[2]*scale,-m[3]*scale,(m[4]-minX)*scale,(maxY-m[5])*scale);ctx.drawImage(item.im,0,0);
+  }
+ }
+ ctx.setTransform(1,0,0,1,0,0);
  return{canvas,minX,maxY,scale,clipBone,selectedSlots,firstSlot:selectedSlots[0],lastSlot:selectedSlots.at(-1),items,boneData:bd};
 }
 function pointThroughMatrix(matrix,point){
