@@ -304,7 +304,7 @@ function barycentricWeights(point,a,b,c){
  const v0=[b[0]-a[0],b[1]-a[1]],v1=[c[0]-a[0],c[1]-a[1]],v2=[point[0]-a[0],point[1]-a[1]];
  const den=v0[0]*v1[1]-v1[0]*v0[1];
  if(Math.abs(den)<1e-10)return null;
- const v=(v2[0]*v1[1]-v1[0]*v2[1])/den,w=(v0[0]*v2[1]-v2[0]*v2[1])/den;
+ const v=(v2[0]*v1[1]-v1[0]*v2[1])/den,w=(v0[0]*v2[1]-v2[0]*v0[1])/den;
  const raw=[1-v-w,v,w],clamped=raw.map(value=>Math.max(0,value)),sum=clamped.reduce((x,y)=>x+y,0);
  if(!sum)return null;
  const weights=clamped.map(value=>value/sum);
@@ -321,7 +321,7 @@ function meshClipInfluenceAt(source,point){
  if(!best)return null;
  const merged=new Map(),bones=state.json.bones||[];
  for(let k=0;k<3;k++){
-  const vertex=vertices[best.ids[k]],factor=best.weights[k];
+  const vertex=source.mesh.originalVertices[best.ids[k]],factor=best.weights[k];
   for(const influence of vertex.influences){
    const boneIndex=influence.boneIndex===null?source.boneIndex:influence.boneIndex;
    const weight=factor*influence.weight;if(weight<=1e-8)continue;
