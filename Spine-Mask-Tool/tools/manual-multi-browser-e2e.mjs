@@ -170,6 +170,55 @@ try{
     "print('REPEAT_MAKE_MASK_REIMPORT_NO_DUPLICATES_PASS',mode,generated,len(clips))"
   ].join("; ");
   execFileSync("python3",["-c",repeatPy,secondZipPath,livePages?"pages":"source"],{stdio:"inherit"});
+  // Exercise real Mesh UV-triangle rasterization and weighted clipping output.
+  const meshScene={
+    skeleton:{spine:"4.3.26",width:64,height:64,images:"./images/"},
+    bones:[{name:"root"},{name:"left",parent:"root",x:-4},{name:"right",parent:"root",x:4}],
+    slots:[{name:"bodyMesh",bone:"left",attachment:"bodyMesh"}],
+    skins:[{name:"default",attachments:{bodyMesh:{bodyMesh:{
+      type:"mesh",path:"mesh",uvs:[0,0,1,0,1,1,0,1],triangles:[0,1,2,2,3,0],
+      vertices:[
+        1,1,-27,-27,1,
+        2,1,27,-27,0.5,2,27,-27,0.5,
+        1,2,27,27,1,
+        1,1,-27,27,1
+      ]
+    }}}}],
+    animations:{idle:{bones:{left:{rotate:[{time:0,angle:0},{time:1,angle:15}]},right:{rotate:[{time:0,angle:0},{time:1,angle:-15}]}}}}
+  };
+  await page.locator("#project-files").setInputFiles([
+    {name:"mesh-scene.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(meshScene))},
+    {name:"mesh.png",mimeType:"image/png",buffer:texture}
+  ]);
+  await page.waitForSelector('#selection-tree label.tree-row',{timeout:20000});
+  const meshChoice=page.locator("#selection-tree label.tree-row").filter({hasText:"bodyMesh · mesh (default)"}).locator("input");
+  await meshChoice.check();
+  assert.match(await page.locator("#do-all").textContent(),/Make Mask · 1/);
+  const meshDownloadWait=page.waitForEvent("download",{timeout:60000});
+  await page.locator("#do-all").click();
+  const meshDownload=await meshDownloadWait;
+  assert.match(meshDownload.suggestedFilename(),/-complete-spine-mask\\.zip$/);
+  const meshZipPath=path.join(process.env.RUNNER_TEMP,"manual-mesh-mask-ui.zip");
+  await meshDownload.saveAs(meshZipPath);
+  const meshPy=[
+    "import sys,zipfile,json",
+    "z=zipfile.ZipFile(sys.argv[1]); names=z.namelist()",
+    "assert len(names)==len(set(names)), 'Mesh export ZIP has duplicate paths'",
+    "assert any(name.endswith('/mesh.png') or name=='mesh.png' for name in names), 'Mesh texture was not preserved'",
+    "p=next(name for name in names if name.endswith('-mask.json')); j=json.loads(z.read(p))",
+    "assert j['skeleton']['spine']=='4.3.26'",
+    "assert j['skins'][0]['attachments']['bodyMesh']['bodyMesh']['type']=='mesh', 'source Mesh attachment was lost'",
+    "clip=next(a for skin in j['skins'] for slots in skin['attachments'].values() for a in slots.values() if a.get('type')=='clipping')",
+    "assert clip['vertexCount']>=3 and len(clip['vertices'])>clip['vertexCount']*2, 'weighted clipping geometry was not exported'",
+    "from functools import reduce",
+    "cursor,counts=reduce(lambda state,_:(state[0]+1+4*clip['vertices'][state[0]],state[1]+[clip['vertices'][state[0]]]),range(clip['vertexCount']),(0,[]))",
+    "assert cursor==len(clip['vertices']) and all(1<=count<=12 for count in counts), 'invalid weighted clipping vertex stream'",
+    "assert any(count>1 for count in counts), 'Mesh deform weights were not propagated into clipping vertices'",
+    "assert j['animations']['idle']['bones']['left']['rotate'][-1]['angle']==15",
+    "assert j['animations']['idle']['bones']['right']['rotate'][-1]['angle']==-15",
+    "print('SPINE_MASK_MESH_UV_AND_WEIGHTED_EXPORT_PASS',clip['vertexCount'])"
+  ].join("; ");
+  execFileSync("python3",["-c",meshPy,meshZipPath],{stdio:"inherit"});
   assert.deepEqual(errors,[]);
   console.log("SPINE_MASK_PUBLIC_LIVE_REPEAT_MAKE_MASK_E2E_PASS",fs.statSync(zipPath).size,fs.statSync(secondZipPath).size);
 }catch(error){
