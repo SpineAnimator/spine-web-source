@@ -1,0 +1,90 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const source = await readFile(new URL("../core.js", import.meta.url), "utf8");
+const moduleUrl = "data:text/javascript;base64," + Buffer.from(source).toString("base64");
+const { availableRegions, resolveMeshGeometry } = await import(moduleUrl);
+
+const bones = [{ name: "root" }, { name: "arm", parent: "root" }];
+const baseMesh = {
+  type: "mesh",
+  path: "body",
+  uvs: [0, 1, 1, 1, 0.5, 0],
+  triangles: [0, 1, 2],
+  vertices: [-10, -10, 10, -10, 0, 10]
+};
+const project = attachments => ({
+  bones,
+  slots: [{ name: "body-slot", bone: "root" }],
+  skins: [{ name: "default", attachments: { "body-slot": attachments } }]
+});
+
+test("layer tree includes Region, Mesh and Linked Mesh attachments", () => {
+  const choices = availableRegions(project({
+    region: { type: "region" },
+    mesh: baseMesh,
+    linked: { type: "linkedmesh", parent: "mesh" }
+  }));
+  assert.deepEqual(choices.map(choice => choice.attachmentType), ["region", "mesh", "linkedmesh"]);
+});
+
+test("resolves unweighted mesh vertices and triangle indices", () => {
+  const json = project({ body: baseMesh });
+  const result = resolveMeshGeometry(json, {
+    skin: "default", slot: "body-slot", attachment: "body", data: baseMesh
+  });
+  assert.equal(result.weighted, false);
+  assert.deepEqual(result.vertices.map(v => v.influences[0].x), [-10, 10, 0]);
+  assert.deepEqual(result.triangles, [0, 1, 2]);
+  assert.equal(result.path, "body");
+});
+
+test("decodes weighted mesh bone counts, indices, coordinates and weights", () => {
+  const weighted = {
+    ...baseMesh,
+    bones: [1, 1, 1, 1],
+    vertices: [-10, -10, 1, 10, -10, 1, 0, 10, 1]
+  };
+  const result = resolveMeshGeometry(project({ weighted }), {
+    skin: "default", slot: "body-slot", attachment: "weighted", data: weighted
+  });
+  assert.equal(result.weighted, true);
+  assert.deepEqual(result.vertices[0].influences, [
+    { boneIndex: 1, x: -10, y: -10, weight: 1 }
+  ]);
+});
+
+test("linked mesh inherits parent geometry but may override texture path", () => {
+  const linked = { type: "linkedmesh", parent: "base", path: "alternate-body", skin: "default", deform: true };
+  const json = project({ base: baseMesh, linked });
+  const result = resolveMeshGeometry(json, {
+    skin: "default", slot: "body-slot", attachment: "linked", data: linked
+  });
+  assert.equal(result.linked, true);
+  assert.equal(result.deform, true);
+  assert.equal(result.path, "alternate-body");
+  assert.equal(result.sourceAttachment, "base");
+});
+
+test("rejects missing linked-mesh parents and malformed triangle indices", () => {
+  const linked = { type: "linkedmesh", parent: "missing" };
+  assert.throws(() => resolveMeshGeometry(project({ linked }), {
+    skin: "default", slot: "body-slot", attachment: "linked", data: linked
+  }), /parent is missing/);
+  const malformed = { ...baseMesh, triangles: [0, 1, 9] };
+  assert.throws(() => resolveMeshGeometry(project({ malformed }), {
+    skin: "default", slot: "body-slot", attachment: "malformed", data: malformed
+  }), /triangle indices/);
+});
+
+test("rejects weighted vertices whose bone indices are outside the skeleton", () => {
+  const malformed = {
+    ...baseMesh,
+    bones: [1, 99, 1, 1, 1],
+    vertices: [-10, -10, 1, 10, -10, 1, 0, 10, 1]
+  };
+  assert.throws(() => resolveMeshGeometry(project({ malformed }), {
+    skin: "default", slot: "body-slot", attachment: "malformed", data: malformed
+  }), /bone influence/);
+});
