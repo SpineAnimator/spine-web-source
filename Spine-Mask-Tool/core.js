@@ -743,9 +743,11 @@ export function buildBoneHierarchy(bones) {
   const nodes = new Map([...byName].map(([name, bone]) => [name, {
     name, bone, children: [], orphaned: false
   }]));
+  const parents = new Map([...byName].map(([name, bone]) =>
+    [name, typeof bone.parent === "string" ? bone.parent : ""]));
   const roots = [];
-  for (const [name, bone] of byName) {
-    const parentName = typeof bone.parent === "string" ? bone.parent : "";
+  for (const [name] of byName) {
+    const parentName = parents.get(name);
     const node = nodes.get(name);
     if (!parentName) {
       roots.push(node);
@@ -753,6 +755,7 @@ export function buildBoneHierarchy(bones) {
     }
     if (!nodes.has(parentName)) {
       node.orphaned = true;
+      parents.set(name, "");
       roots.push(node);
       warnings.push("Bone " + name + " references missing parent " + parentName + ".");
       continue;
@@ -762,11 +765,11 @@ export function buildBoneHierarchy(bones) {
     while (cursor && nodes.has(cursor) && !visited.has(cursor)) {
       if (cursor === name) { cycle = true; break; }
       visited.add(cursor);
-      const parent = byName.get(cursor);
-      cursor = typeof parent?.parent === "string" ? parent.parent : "";
+      cursor = parents.get(cursor) || "";
     }
     if (cycle) {
       node.orphaned = true;
+      parents.set(name, "");
       roots.push(node);
       warnings.push("Bone parent cycle detected at " + name + ".");
       continue;
