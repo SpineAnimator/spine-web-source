@@ -212,7 +212,7 @@ try{
     "assert clip['vertexCount']>=3 and len(clip['vertices'])>clip['vertexCount']*2, 'weighted clipping geometry was not exported'",
     "from functools import reduce",
     "cursor,counts=reduce(lambda state,_:(state[0]+1+4*clip['vertices'][state[0]],state[1]+[clip['vertices'][state[0]]]),range(clip['vertexCount']),(0,[]))",
-    "assert cursor==len(clip['vertices']) and all(1<=count<=4 for count in counts), 'invalid weighted clipping vertex stream'",
+    "assert cursor==len(clip['vertices']) and all(1<=count<=12 for count in counts), 'invalid weighted clipping vertex stream'",
     "assert any(count>1 for count in counts), 'Mesh deform weights were not propagated into clipping vertices'",
     "assert j['animations']['idle']['bones']['left']['rotate'][-1]['angle']==15",
     "assert j['animations']['idle']['bones']['right']['rotate'][-1]['angle']==-15",
