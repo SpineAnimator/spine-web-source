@@ -63,7 +63,7 @@ async function runCase(weighted){
    "clip=j['skins'][0]['attachments']['auto_mask_multi']['clip']",
    "assert clip['type']=='clipping' and clip['vertexCount']>=3, 'clip attachment missing'",
    "weighted=sys.argv[2]=='weighted'",
-   "if weighted: assert len(clip['vertices'])>clip['vertexCount']*2 and all(clip['vertices'][i]>=1 for i in range(0,len(clip['vertices']),5)), 'weighted clipping vertices were not exported'",
+   "assert (not weighted) or (len(clip['vertices'])>clip['vertexCount']*2 and all(clip['vertices'][i]>=1 for i in range(0,len(clip['vertices']),5))), 'weighted clipping vertices were not exported'",
    "print('SPINE_MASK_MESH_BROWSER_EXPORT_PASS',sys.argv[2],clip['vertexCount'])"
   ].join("; ");
   execFileSync("python3",["-c",py,zipPath,weighted?"weighted":"unweighted"],{stdio:"inherit"});
