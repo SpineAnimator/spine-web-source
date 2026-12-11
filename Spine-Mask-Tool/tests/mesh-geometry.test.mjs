@@ -158,3 +158,14 @@ test("Spine 4.3 Linked Mesh with timelines disabled does not inherit deform", ()
   });
   assert.equal(result.deform, false);
 });
+
+
+test("selection tree deduplication preserves same attachment across different skins", async () => {
+  const { uniqueRegionChoices } = await import(moduleUrl);
+  const choices = [
+    { skin: "default", slot: "body-slot", attachment: "body", path: "body", marker: 1 },
+    { skin: "red", slot: "body-slot", attachment: "body", path: "body", marker: 2 },
+    { skin: "default", slot: "body-slot", attachment: "body", path: "body", marker: 3 }
+  ];
+  assert.deepEqual(uniqueRegionChoices(choices).map(choice => choice.marker), [1, 2]);
+});
