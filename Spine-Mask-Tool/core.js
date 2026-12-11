@@ -592,17 +592,22 @@ export function resolveMeshGeometry(json, choice) {
     const data = find(skinName, slotName, attachmentName);
     if (!data) throw Error("Linked Mesh parent is missing: " + key);
     if (data.type === "linkedmesh") {
-      if (!data.parent) throw Error("Linked Mesh has no parent attachment: " + attachmentName);
+      // Spine 4.3 JSON uses "source" and may point at a different "slot".
+      // "parent" remains accepted for older project fixtures.
+      const sourceName = data.source || data.parent;
+      if (!sourceName) throw Error("Linked Mesh has no source attachment: " + attachmentName);
       const parentSkin = data.skin || "default";
-      const parent = resolve(parentSkin, slotName, data.parent);
+      const parentSlot = data.slot || slotName;
+      const parent = resolve(parentSkin, parentSlot, sourceName);
       chain.delete(key);
       return {
         ...parent,
-        path: data.path || parent.path || data.parent,
+        path: data.path || parent.path || sourceName,
         linked: true,
-        deform: data.deform !== false,
+        deform: data.timelines !== false && data.deform !== false,
         sourceSkin: parentSkin,
-        sourceAttachment: data.parent
+        sourceSlot: parentSlot,
+        sourceAttachment: sourceName
       };
     }
     if (data.type !== "mesh") throw Error("Linked Mesh parent is not a mesh: " + attachmentName);
@@ -613,7 +618,7 @@ export function resolveMeshGeometry(json, choice) {
       linked: false,
       deform: false,
       sourceSkin: skinName || "default",
-      sourceAttachment: attachmentName
+      sourceSlot: slotName, sourceAttachment: attachmentName
     };
   };
   const selected = choice.data || find(choice.skin, choice.slot, choice.attachment);
@@ -622,7 +627,7 @@ export function resolveMeshGeometry(json, choice) {
     ? resolve(choice.skin, choice.slot, choice.attachment)
     : { data: selected, path: selected.path || choice.path || choice.attachment,
         linked: false, deform: false, sourceSkin: choice.skin || "default",
-        sourceAttachment: choice.attachment };
+        sourceSlot: choice.slot, sourceAttachment: choice.attachment };
   const data = resolved.data;
   const uvs = data.uvs, triangles = data.triangles;
   if (!Array.isArray(uvs) || !uvs.length || uvs.length % 2)
