@@ -1,0 +1,30 @@
+name: Spine Mask Mesh Geometry Tests
+
+on:
+  pull_request:
+    paths:
+      - "Spine-Mask-Tool/**"
+      - ".github/workflows/spine-mask-mesh-tests.yml"
+  push:
+    branches: [main]
+    paths:
+      - "Spine-Mask-Tool/**"
+      - ".github/workflows/spine-mask-mesh-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  mesh-geometry:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check JavaScript syntax
+        run: |
+          node --experimental-default-type=module --check Spine-Mask-Tool/core.js
+          node --experimental-default-type=module --check Spine-Mask-Tool/app.js
+      - name: Run mesh geometry regression tests
+        run: node --test Spine-Mask-Tool/tests/mesh-geometry.test.mjs

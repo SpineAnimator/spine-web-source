@@ -1,4 +1,4 @@
-import { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, maskVertices, getUnambiguousRegionIndex, parseSpineAtlas, findAtlasRegion } from "./core.js?v=atlas-region-textures-20261209";
+import { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, maskVertices, getUnambiguousRegionIndex, buildBoneHierarchy, uniqueRegionChoices, parseSpineAtlas, findAtlasRegion, resolveMeshGeometry, interpolateMeshInfluences } from "./core.js?v=mesh-geometry-20261211";
 import { submitSpineProject, pollSpineResult } from "./linux-api.js?v=spine-binary-server-import-20261210";
 
 const $ = id => document.getElementById(id);
@@ -145,13 +145,13 @@ function setTargets() {
   for (let i = 0; i < choices.length; i++) {
     const c = choices[i], opt = document.createElement("option");
     opt.value = String(i);
-    opt.textContent = c.slot + " / " + c.attachment + " (" + c.skin + ")";
+    opt.textContent = c.slot + " / " + c.attachment + " [" + (c.attachmentType || "region") + "] (" + c.skin + ")";
     targetInput.append(opt);
   }
   state.choices = choices;
   $("target-row").hidden = choices.length === 0;
   if (state.json && choices.length === 0)
-    status("Skeleton loaded, but no region attachments found. Provide a region attachment in Spine.", true);
+    status("Skeleton loaded, but no drawable Region, Mesh or Linked Mesh attachments were found.", true);
   renderSelectionTree();
 }
 
@@ -178,18 +178,32 @@ function syncTreeChecks(){const root=$("selection-tree");if(!root)return;for(con
 function renderSelectionTree(){
  const root=$("selection-tree");if(!root)return;root.replaceChildren();state.selectedChoiceIndexes=new Set();state.treeChoices=[];
  if(!state.json)return;
- const slots=state.json.slots||[],seen=new Set();
- for(let i=0;i<(state.choices||[]).length;i++){const c=state.choices[i],k=c.slot+"|"+c.attachment+"|"+c.path;if(seen.has(k))continue;seen.add(k);state.treeChoices.push({choiceIndex:i,choice:c});}
+ const slots=state.json.slots||[];
+ for(const c of uniqueRegionChoices(state.choices||[])){
+  const choiceIndex=state.choices.indexOf(c);
+  state.treeChoices.push({choiceIndex,choice:c});
+ }
  const automaticIndex = getUnambiguousRegionIndex(state.treeChoices);
  if (automaticIndex >= 0) state.selectedChoiceIndexes.add(state.treeChoices[automaticIndex].choiceIndex);
- const children=new Map();for(const b of state.json.bones||[]){const p=b.parent||"";if(!children.has(p))children.set(p,[]);children.get(p).push(b);}
+ const hierarchy=buildBoneHierarchy(state.json.bones);
+ const boneNames=new Set((state.json.bones||[]).filter(b=>b&&typeof b.name==="string").map(b=>b.name));
  const entriesForSlot=name=>state.treeChoices.filter(e=>e.choice.slot===name);
  const makeRow=(parent,label,type,id,keys,level)=>{const row=document.createElement("label");row.className="tree-row";row.style.setProperty("--depth",level);const input=document.createElement("input");input.type="checkbox";input.disabled=!keys().length;input.dataset.treeType=type;input.dataset.treeId=id;const span=document.createElement("span");span.textContent=label;row.append(input,span);parent.append(row);input.addEventListener("change",()=>{root.removeAttribute("data-auto-selected");for(const k of keys()){if(input.checked)state.selectedChoiceIndexes.add(k);else state.selectedChoiceIndexes.delete(k);}syncTreeChecks();clearResult();state.editorOpenResult=null;state.actionErrorLabel=null;updateMakeButton();});return input;};
- const drawBone=(bone,parent,level)=>{const branch=document.createElement("div");branch.className="tree-branch";parent.append(branch);const d=descendantsOf(bone.name);const own=state.treeChoices.filter(e=>{const s=slots.find(x=>x.name===e.choice.slot);return s&&d.has(s.bone);});makeRow(branch,bone.name,"bone",bone.name,()=>own.map(e=>e.choiceIndex),level);const nested=document.createElement("div");nested.className="tree-children";branch.append(nested);
-  for(const slot of slots.filter(s=>s.bone===bone.name)){const entries=entriesForSlot(slot.name);if(!entries.length)continue;makeRow(nested,slot.name,"slot",slot.name,()=>entries.map(e=>e.choiceIndex),level+1);const sub=document.createElement("div");sub.className="tree-children";nested.append(sub);for(const e of entries)makeRow(sub,e.choice.attachment,"attachment",String(e.choiceIndex),()=>[e.choiceIndex],level+2);}
-  for(const child of children.get(bone.name)||[])drawBone(child,nested,level+1);
+ const drawSlot=(slot,parent,level)=>{const entries=entriesForSlot(slot.name);if(!entries.length)return;makeRow(parent,slot.name,"slot",slot.name,()=>entries.map(e=>e.choiceIndex),level);const sub=document.createElement("div");sub.className="tree-children";parent.append(sub);for(const e of entries)makeRow(sub,e.choice.attachment,"attachment",String(e.choiceIndex),()=>[e.choiceIndex],level+1);};
+ const drawBone=(node,parent,level)=>{const bone=node.bone;const branch=document.createElement("div");branch.className="tree-branch";parent.append(branch);const d=descendantsOf(node.name);const own=state.treeChoices.filter(e=>{const s=slots.find(x=>x.name===e.choice.slot);return s&&d.has(s.bone);});makeRow(branch,node.name+(node.orphaned?" (orphaned)":""),"bone",node.name,()=>own.map(e=>e.choiceIndex),level);const nested=document.createElement("div");nested.className="tree-children";branch.append(nested);
+  for(const slot of slots.filter(s=>s.bone===bone.name))drawSlot(slot,nested,level+1);
+  for(const child of node.children)drawBone(child,nested,level+1);
  };
- const boneNames=new Set((state.json.bones||[]).map(b=>b.name));for(const b of state.json.bones||[])if(!b.parent||!boneNames.has(b.parent))drawBone(b,root,0);
+ for(const node of hierarchy.roots)drawBone(node,root,0);
+ const unbound=slots.filter(slot=>!boneNames.has(slot.bone));
+ const unboundEntries=unbound.filter(slot=>entriesForSlot(slot.name).length);
+ if(unboundEntries.length){
+  const branch=document.createElement("div");branch.className="tree-branch tree-unbound";root.append(branch);
+  const heading=document.createElement("div");heading.className="tree-row";const text=document.createElement("span");text.textContent="Unbound slots";heading.append(text);branch.append(heading);
+  const nested=document.createElement("div");nested.className="tree-children";branch.append(nested);
+  for(const slot of unboundEntries)drawSlot(slot,nested,1);
+ }
+ root.dataset.hierarchyWarnings=hierarchy.warnings.join(" ");
  if (automaticIndex >= 0) root.dataset.autoSelected = "true";
  else root.removeAttribute("data-auto-selected");
  syncTreeChecks();
@@ -219,28 +233,91 @@ function setupBoneMatrices(){
  return{bones,cache};
 }
 function commonBone(names,data){const chains=names.map(n=>{const a=[];let b=data.bones.get(n);while(b){a.push(b.name);b=b.parent?data.bones.get(b.parent):null;}return a;});return(chains[0]||[]).find(n=>chains.every(c=>c.includes(n)));}
-function composeSelectedArtwork(entries){
- const slots=state.json.slots||[],bd=setupBoneMatrices(),selectedSlots=[...new Set(entries.map(e=>e.choice.slot))].sort((a,b)=>slots.findIndex(s=>s.name===a)-slots.findIndex(s=>s.name===b));
- const first=slots.findIndex(s=>s.name===selectedSlots[0]),last=slots.findIndex(s=>s.name===selectedSlots.at(-1));
- const names=selectedSlots.map(n=>slots.find(s=>s.name===n).bone),clipBone=commonBone(names,bd);if(!clipBone)throw Error("No common parent bone was found.");
- for(const name of names){
-  let bone=bd.bones.get(name);
-  while(bone){
-   if(bone.transform&&bone.transform!=="normal")
-    throw Error("Multi-bone masking does not yet support the inheritance mode "+bone.transform+" on bone "+bone.name+".");
-   bone=bone.parent?bd.bones.get(bone.parent):null;
+function transformMeshVertex(vertex,slotBone,bd,clipInverse){
+ const bones=state.json.bones||[];
+ let x=0,y=0;
+ for(const influence of vertex.influences){
+  const boneName=influence.boneIndex===null?slotBone:bones[influence.boneIndex]?.name;
+  if(!boneName)throw Error("Mesh vertex references a missing bone.");
+  const matrix=bd.cache.get(boneName);
+  if(!matrix)throw Error("Mesh vertex bone transform is unavailable: "+boneName);
+  const point=pointThroughMatrix(matrix,[influence.x,influence.y]);
+  x+=point[0]*influence.weight;y+=point[1]*influence.weight;
+ }
+ return pointThroughMatrix(clipInverse,[x,y]);
+}
+function drawTexturedTriangle(ctx,image,uvs,points,scale,minX,maxY){
+ const src=uvs.map(([u,v])=>[u*image.width,(1-v)*image.height]);
+ const dst=points.map(([x,y])=>[(x-minX)*scale,(maxY-y)*scale]);
+ const [p0,p1,p2]=src,[q0,q1,q2]=dst;
+ const dx1=p1[0]-p0[0],dy1=p1[1]-p0[1],dx2=p2[0]-p0[0],dy2=p2[1]-p0[1];
+ const det=dx1*dy2-dx2*dy1;
+ if(Math.abs(det)<1e-8)return;
+ const qx1=q1[0]-q0[0],qy1=q1[1]-q0[1],qx2=q2[0]-q0[0],qy2=q2[1]-q0[1];
+ const a=(qx1*dy2-qx2*dy1)/det,c=(qx2*dx1-qx1*dx2)/det;
+ const b=(qy1*dy2-qy2*dy1)/det,d=(qy2*dx1-qy1*dx2)/det;
+ const e=q0[0]-a*p0[0]-c*p0[1],f=q0[1]-b*p0[0]-d*p0[1];
+ ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.beginPath();
+ ctx.moveTo(...dst[0]);ctx.lineTo(...dst[1]);ctx.lineTo(...dst[2]);ctx.closePath();ctx.clip();
+ ctx.setTransform(a,b,c,d,e,f);ctx.drawImage(image,0,0);ctx.restore();
+}
+function hasMeshDeformTimeline(choice,geometry){
+ const animations=state.json.animations||{},skins=geometry.linked
+  ?[choice.skin||"default",geometry.sourceSkin,geometry.sourceSkin==="default"?"default":null].filter(Boolean)
+  :[choice.skin||"default"];
+ const slots=[choice.attachment,geometry.sourceAttachment].filter((value,index,array)=>value&&array.indexOf(value)===index);
+ for(const animation of Object.values(animations)){
+  const deform=animation.deform||animation.ffd||{};
+  for(const skinName of skins)for(const attachmentName of slots){
+   const sourceSlot=geometry.sourceSlot||choice.slot;
+   const frames=deform?.[skinName]?.[sourceSlot]?.[attachmentName]||deform?.[skinName]?.[choice.slot]?.[attachmentName];
+   if(Array.isArray(frames)&&frames.length)return true;
   }
  }
+ return false;
+}
+function composeSelectedArtwork(entries){
+ const slots=state.json.slots||[],bd=setupBoneMatrices(),selectedSlots=[...new Set(entries.map(e=>e.choice.slot))].sort((a,b)=>slots.findIndex(s=>s.name===a)-slots.findIndex(s=>s.name===b));
+ const names=selectedSlots.map(n=>slots.find(s=>s.name===n).bone),clipBone=commonBone(names,bd);if(!clipBone)throw Error("No common parent bone was found.");
+ for(const name of names){let bone=bd.bones.get(name);while(bone){if(bone.transform&&bone.transform!=="normal")throw Error("Multi-bone masking does not yet support the inheritance mode "+bone.transform+" on bone "+bone.name+".");bone=bone.parent?bd.bones.get(bone.parent):null;}}
  const inv=invertMatrix(bd.cache.get(clipBone)),items=[];
- for(const e of entries){const c=e.choice,slot=slots.find(s=>s.name===c.slot),asset=sourceForChoice(c);if(!asset)throw Error("Missing texture for "+c.attachment+" (Spine path: "+c.path+"). Import the matching .atlas file and its page PNG, or an individual region PNG.");const im=asset.image,d=c.data||{},w=Number(d.width)||im.width,h=Number(d.height)||im.height,r=(Number(d.rotation)||0)*Math.PI/180,sx=Number(d.scaleX??1),sy=Number(d.scaleY??1),co=Math.cos(r),si=Math.sin(r);
+ for(const e of entries){
+  const c=e.choice,slot=slots.find(s=>s.name===c.slot),slotIndex=slots.findIndex(s=>s.name===c.slot);
+  if(!slot)throw Error("Selected Spine slot is missing: "+c.slot);
+  const isMesh=c.attachmentType==="mesh"||c.attachmentType==="linkedmesh"||c.data?.type==="mesh"||c.data?.type==="linkedmesh";
+  if(isMesh){
+   const geometry=resolveMeshGeometry(state.json,c);if(hasMeshDeformTimeline(c,geometry))throw Error("This Mesh has animated deform keys. Setup-pose mask generation is blocked to avoid a clipping contour that diverges during animation.");for(const vertex of geometry.vertices)for(const influence of vertex.influences){let bone=influence.boneIndex===null?bd.bones.get(slot.bone):bd.bones.get(state.json.bones[influence.boneIndex]?.name);while(bone){if(bone.transform&&bone.transform!=="normal")throw Error("Mesh skinning does not support the inheritance mode "+bone.transform+" on bone "+bone.name+".");bone=bone.parent?bd.bones.get(bone.parent):null;}}const meshChoice={...c,path:geometry.path},asset=sourceForChoice(meshChoice);
+   if(!asset)throw Error("Missing texture for Mesh "+c.attachment+" (Spine path: "+geometry.path+"). Import the matching atlas page PNG or texture.");
+   const vertices=geometry.vertices.map(vertex=>transformMeshVertex(vertex,slot.bone,bd,inv));
+   const im=asset.image;
+   const corners=vertices;
+   items.push({im,mesh:{...geometry,vertices,originalVertices:geometry.vertices},corners,boneName:slot.bone,slotIndex,meshAttachment:true});
+   continue;
+  }
+  const asset=sourceForChoice(c);if(!asset)throw Error("Missing texture for "+c.attachment+" (Spine path: "+c.path+"). Import the matching .atlas file and its page PNG, or an individual region PNG.");
+  const im=asset.image,d=c.data||{},w=Number(d.width)||im.width,h=Number(d.height)||im.height,r=(Number(d.rotation)||0)*Math.PI/180,sx=Number(d.scaleX??1),sy=Number(d.scaleY??1),co=Math.cos(r),si=Math.sin(r);
   const a=co*w*sx/im.width,b=si*w*sx/im.width,cc=si*h*sy/im.height,dd=-co*h*sy/im.height,x=Number(d.x)||0,y=Number(d.y)||0;
   const attach=[a,b,cc,dd,x-a*im.width/2-cc*im.height/2,y-b*im.width/2-dd*im.height/2],m=multiplyMatrix(inv,multiplyMatrix(bd.cache.get(slot.bone),attach));
-  const corners=[[0,0],[im.width,0],[0,im.height],[im.width,im.height]].map(([px,py])=>[m[0]*px+m[2]*py+m[4],m[1]*px+m[3]*py+m[5]]);items.push({im,m,corners,boneName:slot.bone,slotIndex:slots.findIndex(s=>s.name===slot.name)});
+  const corners=[[0,0],[im.width,0],[0,im.height],[im.width,im.height]].map(([px,py])=>[m[0]*px+m[2]*py+m[4],m[1]*px+m[3]*py+m[5]]);
+  items.push({im,m,corners,boneName:slot.bone,slotIndex,meshAttachment:false});
  }
- const xs=items.flatMap(x=>x.corners.map(p=>p[0])),ys=items.flatMap(x=>x.corners.map(p=>p[1])),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys),scale=Math.min(1,1400/Math.max(maxX-minX,maxY-minY)),width=Math.max(1,Math.ceil((maxX-minX)*scale)),height=Math.max(1,Math.ceil((maxY-minY)*scale));
+ const xs=items.flatMap(item=>item.corners.map(p=>p[0])),ys=items.flatMap(item=>item.corners.map(p=>p[1]));
+ if(!xs.length||!ys.length)throw Error("Selected attachments contain no drawable geometry.");
+ const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys),scale=Math.min(1,1400/Math.max(maxX-minX,maxY-minY)),width=Math.max(1,Math.ceil((maxX-minX)*scale)),height=Math.max(1,Math.ceil((maxY-minY)*scale));
  if(width*height>2400000)throw Error("Selected artwork too large.");
  const canvas=document.createElement("canvas");canvas.width=width;canvas.height=height;const ctx=canvas.getContext("2d",{willReadFrequently:true});
- for(const item of items){const m=item.m;ctx.setTransform(m[0]*scale,-m[1]*scale,m[2]*scale,-m[3]*scale,(m[4]-minX)*scale,(maxY-m[5])*scale);ctx.drawImage(item.im,0,0);}ctx.setTransform(1,0,0,1,0,0);
+ for(const item of items){
+  if(item.meshAttachment){
+   const {uvs,triangles,vertices}=item.mesh;
+   for(let i=0;i<triangles.length;i+=3){
+    const ids=triangles.slice(i,i+3),points=ids.map(index=>vertices[index]),tex=ids.map(index=>[uvs[index*2],uvs[index*2+1]]);
+    drawTexturedTriangle(ctx,item.im,tex,points,scale,minX,maxY);
+   }
+  }else{
+   const m=item.m;ctx.setTransform(m[0]*scale,-m[1]*scale,m[2]*scale,-m[3]*scale,(m[4]-minX)*scale,(maxY-m[5])*scale);ctx.drawImage(item.im,0,0);
+  }
+ }
+ ctx.setTransform(1,0,0,1,0,0);
  return{canvas,minX,maxY,scale,clipBone,selectedSlots,firstSlot:selectedSlots[0],lastSlot:selectedSlots.at(-1),items,boneData:bd};
 }
 function pointThroughMatrix(matrix,point){
@@ -252,12 +329,38 @@ function pointThroughMatrix(matrix,point){
 // Spine 4.3 supports weighted clipping vertices. Assign each outline point to
 // the selected source bone whose visible texel generated the nearest contour
 // point, then express that point in the source bone's setup-pose coordinates.
+function barycentricWeights(point,a,b,c){
+ const v0=[b[0]-a[0],b[1]-a[1]],v1=[c[0]-a[0],c[1]-a[1]],v2=[point[0]-a[0],point[1]-a[1]];
+ const den=v0[0]*v1[1]-v1[0]*v0[1];
+ if(Math.abs(den)<1e-10)return null;
+ const v=(v2[0]*v1[1]-v1[0]*v2[1])/den,w=(v0[0]*v2[1]-v2[0]*v0[1])/den;
+ const raw=[1-v-w,v,w],clamped=raw.map(value=>Math.max(0,value)),sum=clamped.reduce((x,y)=>x+y,0);
+ if(!sum)return null;
+ const weights=clamped.map(value=>value/sum);
+ const projected=[a[0]*weights[0]+b[0]*weights[1]+c[0]*weights[2],a[1]*weights[0]+b[1]*weights[1]+c[1]*weights[2]];
+ return{weights,distance:(projected[0]-point[0])**2+(projected[1]-point[1])**2};
+}
+function meshClipInfluenceAt(source,point){
+ const {triangles,vertices}=source.mesh;let best=null;
+ for(let i=0;i<triangles.length;i+=3){
+  const ids=triangles.slice(i,i+3),coords=ids.map(index=>source.mesh.vertices[index]);
+  const bary=barycentricWeights(point,...coords);if(!bary)continue;
+  if(!best||bary.distance<best.distance)best={...bary,ids};
+ }
+ if(!best)return null;
+ const influences=interpolateMeshInfluences(
+  source.mesh.originalVertices,best.ids,best.weights,source.boneIndex
+ );
+ if(!influences.length)return null;
+ return{distance:best.distance,influences};
+}
 function weightedMaskVertices(composition,maskPoints){
  const bones=state.json.bones||[],worldFromClip=composition.boneData.cache.get(composition.clipBone);
  if(!worldFromClip)throw Error("Common clipping bone transform is unavailable.");
  const sources=composition.items.map(item=>{
   const boneIndex=bones.findIndex(b=>b.name===item.boneName);
   if(boneIndex<0)throw Error("Selected image bone is missing from the skeleton.");
+  if(item.meshAttachment)return{...item,boneIndex,mesh:item.mesh};
   const imageCanvas=document.createElement("canvas");
   imageCanvas.width=item.im.width;imageCanvas.height=item.im.height;
   const imageContext=imageCanvas.getContext("2d",{willReadFrequently:true});
@@ -265,18 +368,22 @@ function weightedMaskVertices(composition,maskPoints){
   const alpha=imageContext.getImageData(0,0,imageCanvas.width,imageCanvas.height).data;
   const boneWorld=composition.boneData.cache.get(item.boneName);
   if(!boneWorld)throw Error("Selected image bone transform is unavailable.");
-  return{
-   ...item,boneIndex,alpha,imageFromClip:invertMatrix(item.m),
-   boneFromClip:multiplyMatrix(invertMatrix(boneWorld),worldFromClip)
-  };
+  return{...item,boneIndex,alpha,imageFromClip:invertMatrix(item.m),
+   boneFromClip:multiplyMatrix(invertMatrix(boneWorld),worldFromClip)};
  });
  return maskPoints.map(([px,py])=>{
   const point=[composition.minX+px/composition.scale,composition.maxY-py/composition.scale];
-  let best=null;
+  let bestMesh=null,bestRegion=null;
   for(const source of sources){
+   if(source.meshAttachment){
+    const candidate=meshClipInfluenceAt(source,point);
+    if(candidate&&(!bestMesh||candidate.distance<bestMesh.distance||
+       (candidate.distance===bestMesh.distance&&source.slotIndex>bestMesh.source.slotIndex)))
+      bestMesh={...candidate,source};
+    continue;
+   }
    const imagePoint=pointThroughMatrix(source.imageFromClip,point);
-   const baseX=Math.floor(imagePoint[0]),baseY=Math.floor(imagePoint[1]);
-   let nearest=null;
+   const baseX=Math.floor(imagePoint[0]),baseY=Math.floor(imagePoint[1]);let nearest=null;
    for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){
     const x=baseX+dx,y=baseY+dy;
     if(x<0||y<0||x>=source.im.width||y>=source.im.height)continue;
@@ -285,21 +392,21 @@ function weightedMaskVertices(composition,maskPoints){
     const distance=(candidate[0]-point[0])**2+(candidate[1]-point[1])**2;
     if(!nearest||distance<nearest.distance)nearest={distance};
    }
-   // Bridge/slit contour points may lie in the transparent gap between images.
-   // In that case, bind to the nearest edge of the closest selected region.
    if(!nearest){
     const x=Math.max(0,Math.min(source.im.width-1,imagePoint[0]));
     const y=Math.max(0,Math.min(source.im.height-1,imagePoint[1]));
     const candidate=pointThroughMatrix(source.m,[x+0.5,y+0.5]);
     nearest={distance:(candidate[0]-point[0])**2+(candidate[1]-point[1])**2};
    }
-   if(!best||nearest.distance<best.distance||
-      (nearest.distance===best.distance&&source.slotIndex>best.source.slotIndex))
-    best={distance:nearest.distance,source};
+   if(!bestRegion||nearest.distance<bestRegion.distance||
+      (nearest.distance===bestRegion.distance&&source.slotIndex>bestRegion.source.slotIndex))
+    bestRegion={...nearest,source};
   }
-  if(!best)throw Error("Could not assign a clipping vertex to a selected image bone.");
-  const local=pointThroughMatrix(best.source.boneFromClip,point);
-  return{influences:[{boneIndex:best.source.boneIndex,x:local[0],y:local[1],weight:1}]};
+  if(bestMesh&&(!bestRegion||bestMesh.distance<=bestRegion.distance+1e-6))
+   return{influences:bestMesh.influences};
+  if(!bestRegion)throw Error("Could not assign a clipping vertex to selected artwork.");
+  const local=pointThroughMatrix(bestRegion.source.boneFromClip,point);
+  return{influences:[{boneIndex:bestRegion.source.boneIndex,x:local[0],y:local[1],weight:1}]};
  });
 }
 async function generateSelectedObjects(){
@@ -307,7 +414,8 @@ async function generateSelectedObjects(){
  const c=composeSelectedArtwork(entries),ctx=c.canvas.getContext("2d",{willReadFrequently:true}),mask=imageMask(ctx.getImageData(0,0,c.canvas.width,c.canvas.height),{highlightFaces:$("highlight-edges").checked});
  const points=mask.points.map(([x,y])=>[c.minX+x/c.scale,c.maxY-y/c.scale]);
  const distinctBones=new Set(c.items.map(item=>item.boneName));
- const weighted=distinctBones.size>1?weightedMaskVertices(c,mask.points):null;
+ const hasWeightedMesh=c.items.some(item=>item.meshAttachment&&item.mesh.weighted);
+ const weighted=(distinctBones.size>1||hasWeightedMesh)?weightedMaskVertices(c,mask.points):null;
  const out=exportLocalEditorMultiMask(state.json,c.selectedSlots,points,c.clipBone,c.firstSlot,c.lastSlot,weighted);
  state.source=c.canvas;state.sourceFile=null;state.result={mask,json:out.json,slot:out.clippingSlot,imageOnly:false,multi:true,selectedSlots:c.selectedSlots,clipBone:c.clipBone,weightedBones:distinctBones.size};
  showPreview(mask);$("download-json").disabled=false;$("native-preview").disabled=false;$("download-spine-zip").disabled=false;$("download-png").hidden=true;$("summary").textContent="ONE CLIPPING MASK · "+mask.stats.vertices+" vertices";status("Mask ready.");

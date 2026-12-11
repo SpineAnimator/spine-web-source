@@ -9,10 +9,12 @@ on:
       - Spine-Mask-Tool/core.js
       - Spine-Mask-Tool/tests/mask-executor.test.mjs
       - Spine-Mask-Tool/tests/mask-selection.test.mjs
+      - Spine-Mask-Tool/tests/bone-hierarchy.test.mjs
       - Spine-Mask-Tool/tests/reexport-cleans-generated-masks.test.mjs
       - Spine-Mask-Tool/index.html
       - .github/workflows/verify-manual-multi-mask.yml
       - Spine-Mask-Tool/tools/manual-multi-browser-e2e.mjs
+      - Spine-Mask-Tool/tools/mesh-browser-e2e.mjs
       - Spine-Mask-Tool/tests/mask-executor.test.mjs
       - Spine-Mask-Tool/tools/test-bridge-save-result.mjs
   push:
@@ -28,6 +30,7 @@ on:
       - Spine-Mask-Tool/tests/reexport-cleans-generated-masks.test.mjs
       - Spine-Mask-Tool/index.html
       - Spine-Mask-Tool/tools/manual-multi-browser-e2e.mjs
+      - Spine-Mask-Tool/tools/mesh-browser-e2e.mjs
       - Spine-Mask-Tool/tests/ui.e2e.mjs
       - .github/workflows/verify-manual-multi-mask.yml
   workflow_dispatch:
@@ -60,6 +63,7 @@ jobs:
             sleep 1
           done
           SPINE_MASK_TEST_URL=http://127.0.0.1:8765/Spine-Mask-Tool/ node Spine-Mask-Tool/tools/manual-multi-browser-e2e.mjs
+          SPINE_MASK_TEST_URL=http://127.0.0.1:8765/Spine-Mask-Tool/ node Spine-Mask-Tool/tools/mesh-browser-e2e.mjs
       - name: Verify one-button Make Mask and explicit Bridge file-picker fallback
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/mask-ui/node_modules/playwright/index.mjs
@@ -101,6 +105,8 @@ jobs:
         run: node --input-type=module --check < Spine-Mask-Tool/app.js
       - name: Verify mask executor and safe single-region auto-selection
         run: node --test Spine-Mask-Tool/tests/mask-executor.test.mjs
+      - name: Verify empty and malformed Spine bone hierarchies remain visible
+        run: node --test Spine-Mask-Tool/tests/bone-hierarchy.test.mjs
       - name: Verify re-export removes stale generated masks safely
         run: node --test Spine-Mask-Tool/tests/reexport-cleans-generated-masks.test.mjs
       # Includes the bounded native-bridge fallback regression.
