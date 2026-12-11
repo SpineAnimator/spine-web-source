@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 
 const source = await readFile(new URL("../core.js", import.meta.url), "utf8");
 const moduleUrl = "data:text/javascript;base64," + Buffer.from(source).toString("base64");
-const { availableRegions, resolveMeshGeometry, getUnambiguousRegionIndex } = await import(moduleUrl);
+const { availableRegions, resolveMeshGeometry, getUnambiguousRegionIndex, interpolateMeshInfluences } = await import(moduleUrl);
 
 const bones = [{ name: "root" }, { name: "arm", parent: "root" }];
 const baseMesh = {
@@ -98,4 +98,35 @@ test("rejects weighted vertices whose bone indices are outside the skeleton", ()
   assert.throws(() => resolveMeshGeometry(project({ malformed }), {
     skin: "default", slot: "body-slot", attachment: "malformed", data: malformed
   }), /weighted Mesh vertex influence/);
+});
+
+test("linked mesh without skin resolves its parent from the default skin", () => {
+  const json = {
+    bones,
+    slots: [{ name: "body-slot", bone: "root" }],
+    skins: [
+      { name: "default", attachments: { "body-slot": { base: baseMesh } } },
+      { name: "alternate", attachments: { "body-slot": {
+        linked: { type: "linkedmesh", parent: "base" }
+      } } }
+    ]
+  };
+  const linked = json.skins[1].attachments["body-slot"].linked;
+  const result = resolveMeshGeometry(json, {
+    skin: "alternate", slot: "body-slot", attachment: "linked", data: linked
+  });
+  assert.equal(result.sourceSkin, "default");
+  assert.equal(result.sourceAttachment, "base");
+  assert.equal(result.deform, true);
+});
+
+test("weighted clipping interpolation preserves more than four bone influences", () => {
+  const vertices = Array.from({ length: 3 }, (_, vertex) => ({
+    influences: Array.from({ length: 6 }, (_, bone) => ({
+      boneIndex: bone, x: vertex * 10 + bone, y: vertex * 20 + bone, weight: 1 / 6
+    }))
+  }));
+  const result = interpolateMeshInfluences(vertices, [0, 1, 2], [1 / 3, 1 / 3, 1 / 3], 0);
+  assert.equal(result.length, 6);
+  assert.ok(Math.abs(result.reduce((sum, item) => sum + item.weight, 0) - 1) < 1e-9);
 });
