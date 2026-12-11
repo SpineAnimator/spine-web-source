@@ -43,7 +43,7 @@ test("resolves unweighted mesh vertices and triangle indices", () => {
 test("decodes weighted mesh bone counts, indices, coordinates and weights", () => {
   const weighted = {
     ...baseMesh,
-    bones: [1, 1, 1, 1],
+    bones: [1, 1, 1, 1, 1, 1],
     vertices: [-10, -10, 1, 10, -10, 1, 0, 10, 1]
   };
   const result = resolveMeshGeometry(project({ weighted }), {
