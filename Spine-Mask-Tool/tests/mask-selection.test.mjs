@@ -145,7 +145,7 @@ legacy
 
 test("Make Mask resolves selected region attachments through the imported atlas page", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  assert.match(app, /parseSpineAtlas,\s*findAtlasRegion,\s*resolveMeshGeometry\s*\}\s*from\s*["']\.\/core\.js\?v=mesh-geometry-20261211/);
+  assert.match(app, /parseSpineAtlas,\s*findAtlasRegion,\s*resolveMeshGeometry,\s*interpolateMeshInfluences\s*\}\s*from\s*["']\.\/core\.js\?v=mesh-geometry-20261211["']/);
   assert.match(app, /parseSpineAtlas\(await file\.text\(\)\)/);
   assert.match(app, /findAtlasRegion\(state\.atlases,\s*c\)/);
   assert.match(app, /context\.rotate\(rotation === 90 \? -Math\.PI \/ 2/);
