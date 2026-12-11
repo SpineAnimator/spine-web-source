@@ -412,7 +412,7 @@ async function generateSelectedObjects(){
  const entries=state.treeChoices.filter(e=>state.selectedChoiceIndexes.has(e.choiceIndex));if(!entries.length)throw Error("Select an object in the tree.");
  const c=composeSelectedArtwork(entries),ctx=c.canvas.getContext("2d",{willReadFrequently:true}),mask=imageMask(ctx.getImageData(0,0,c.canvas.width,c.canvas.height),{highlightFaces:$("highlight-edges").checked});
  const points=mask.points.map(([x,y])=>[c.minX+x/c.scale,c.maxY-y/c.scale]);
- const distinctBones=new Set(c.items.map(item=>item.boneName));
+ const distinctBones=new Set(c.items.flatMap(item=>item.boneIndices));
  const weighted=distinctBones.size>1?weightedMaskVertices(c,mask.points):null;
  const out=exportLocalEditorMultiMask(state.json,c.selectedSlots,points,c.clipBone,c.firstSlot,c.lastSlot,weighted);
  state.source=c.canvas;state.sourceFile=null;state.result={mask,json:out.json,slot:out.clippingSlot,imageOnly:false,multi:true,selectedSlots:c.selectedSlots,clipBone:c.clipBone,weightedBones:distinctBones.size};
