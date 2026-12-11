@@ -1,0 +1,77 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+
+const source = fs.readFileSync(new URL("../core.js", import.meta.url), "utf8");
+const { availableRegions, resolveMeshGeometry } = await import(
+  "data:text/javascript;base64," + Buffer.from(source).toString("base64")
+);
+
+const project = {
+  bones: [{ name: "root" }, { name: "left", parent: "root" }],
+  slots: [{ name: "body", bone: "left", attachment: "body" }],
+  skins: [
+    { name: "default", attachments: { body: {
+      region: { type: "region", path: "region.png", width: 10, height: 10 },
+      mesh: {
+        type: "mesh", path: "mesh.png",
+        uvs: [0, 0, 1, 0, 1, 1, 0, 1],
+        triangles: [0, 1, 2, 2, 3, 0],
+        vertices: [-5, -5, 5, -5, 5, 5, -5, 5]
+      },
+      linked: { type: "linkedmesh", parent: "mesh", path: "linked.png" }
+    } } }
+  ]
+};
+
+test("attachment picker exposes Region, Mesh and Linked Mesh without hiding layers", () => {
+  const choices = availableRegions(project);
+  assert.deepEqual(choices.map(choice => choice.type), ["region", "mesh", "linkedmesh"]);
+  assert.deepEqual(choices.map(choice => choice.attachment), ["region", "mesh", "linked"]);
+});
+
+test("mesh geometry resolves UVs, triangles and unweighted vertices", () => {
+  const choice = availableRegions(project).find(item => item.attachment === "mesh");
+  const mesh = resolveMeshGeometry(project, choice);
+  assert.equal(mesh.path, "mesh.png");
+  assert.deepEqual(mesh.uvs, [0, 0, 1, 0, 1, 1, 0, 1]);
+  assert.deepEqual(mesh.triangles, [0, 1, 2, 2, 3, 0]);
+  assert.deepEqual(mesh.vertices, [
+    { influences: [{ boneIndex: 1, x: -5, y: -5, weight: 1 }] },
+    { influences: [{ boneIndex: 1, x: 5, y: -5, weight: 1 }] },
+    { influences: [{ boneIndex: 1, x: 5, y: 5, weight: 1 }] },
+    { influences: [{ boneIndex: 1, x: -5, y: 5, weight: 1 }] }
+  ]);
+});
+
+test("linked mesh resolves parent geometry but keeps its own texture path", () => {
+  const choice = availableRegions(project).find(item => item.attachment === "linked");
+  const mesh = resolveMeshGeometry(project, choice);
+  assert.equal(mesh.path, "linked.png");
+  assert.deepEqual(mesh.triangles, [0, 1, 2, 2, 3, 0]);
+});
+
+test("weighted mesh vertices preserve each vertex influence list", () => {
+  const weightedProject = structuredClone(project);
+  const attachment = weightedProject.skins[0].attachments.body.mesh;
+  attachment.vertices = [
+    1, 1, -5, -5, 1,
+    2, 1, 5, -5, 0.25, 2, 5, -5, 0.75,
+    1, 2, 5, 5, 1,
+    1, 2, -5, 5, 1
+  ];
+  const choice = availableRegions(weightedProject).find(item => item.attachment === "mesh");
+  const mesh = resolveMeshGeometry(weightedProject, choice);
+  assert.equal(mesh.vertices.length, 4);
+  assert.deepEqual(mesh.vertices[1].influences, [
+    { boneIndex: 1, x: 5, y: -5, weight: 0.25 },
+    { boneIndex: 2, x: 5, y: -5, weight: 0.75 }
+  ]);
+});
+
+test("malformed mesh geometry fails closed instead of producing a rectangular mask", () => {
+  const malformed = structuredClone(project);
+  malformed.skins[0].attachments.body.mesh.triangles = [0, 1, 99];
+  const choice = availableRegions(malformed).find(item => item.attachment === "mesh");
+  assert.throws(() => resolveMeshGeometry(malformed, choice), /triangle.*index|mesh.*index/i);
+});
