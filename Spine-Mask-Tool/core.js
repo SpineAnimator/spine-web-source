@@ -708,6 +708,19 @@ export function interpolateMeshInfluences(vertices, vertexIndices, barycentric, 
   return influences;
 }
 
+// Keep identical attachment names from distinct skins as separate selectable layers.
+export function uniqueRegionChoices(choices) {
+  const seen = new Set();
+  return (choices || []).filter(choice => {
+    const key = JSON.stringify([
+      choice.skin || "default", choice.slot, choice.attachment, choice.path
+    ]);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 export function availableRegions(json) {
   const result = [];
   if (!json || !Array.isArray(json.slots)) return result;
