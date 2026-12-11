@@ -53,15 +53,16 @@ test("resolves unweighted mesh vertices and triangle indices", () => {
 test("decodes weighted mesh bone counts, indices, coordinates and weights", () => {
   const weighted = {
     ...baseMesh,
-    bones: [1, 1, 1, 1, 1, 1],
-    vertices: [-10, -10, 1, 10, -10, 1, 0, 10, 1]
+    bones: [2, 0, 1, 1, 1, 1, 1],
+    vertices: [-10, -10, 0.25, -8, -8, 0.75, 10, -10, 1, 0, 10, 1]
   };
   const result = resolveMeshGeometry(project({ weighted }), {
     skin: "default", slot: "body-slot", attachment: "weighted", data: weighted
   });
   assert.equal(result.weighted, true);
   assert.deepEqual(result.vertices[0].influences, [
-    { boneIndex: 1, x: -10, y: -10, weight: 1 }
+    { boneIndex: 0, x: -10, y: -10, weight: 0.25 },
+    { boneIndex: 1, x: -8, y: -8, weight: 0.75 }
   ]);
 });
 
