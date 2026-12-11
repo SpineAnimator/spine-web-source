@@ -247,6 +247,20 @@ function drawTexturedTriangle(ctx,image,uvs,points,scale,minX,maxY){
  ctx.moveTo(...dst[0]);ctx.lineTo(...dst[1]);ctx.lineTo(...dst[2]);ctx.closePath();ctx.clip();
  ctx.setTransform(a,b,c,d,e,f);ctx.drawImage(image,0,0);ctx.restore();
 }
+function hasMeshDeformTimeline(choice,geometry){
+ const animations=state.json.animations||{},skins=geometry.linked
+  ?[choice.skin||"default",geometry.sourceSkin,geometry.sourceSkin==="default"?"default":null].filter(Boolean)
+  :[choice.skin||"default"];
+ const slots=[choice.attachment,geometry.sourceAttachment].filter((value,index,array)=>value&&array.indexOf(value)===index);
+ for(const animation of Object.values(animations)){
+  const deform=animation.deform||animation.ffd||{};
+  for(const skinName of skins)for(const attachmentName of slots){
+   const frames=deform?.[skinName]?.[choice.slot]?.[attachmentName];
+   if(Array.isArray(frames)&&frames.length)return true;
+  }
+ }
+ return false;
+}
 function composeSelectedArtwork(entries){
  const slots=state.json.slots||[],bd=setupBoneMatrices(),selectedSlots=[...new Set(entries.map(e=>e.choice.slot))].sort((a,b)=>slots.findIndex(s=>s.name===a)-slots.findIndex(s=>s.name===b));
  const names=selectedSlots.map(n=>slots.find(s=>s.name===n).bone),clipBone=commonBone(names,bd);if(!clipBone)throw Error("No common parent bone was found.");
@@ -257,7 +271,7 @@ function composeSelectedArtwork(entries){
   if(!slot)throw Error("Selected Spine slot is missing: "+c.slot);
   const isMesh=c.attachmentType==="mesh"||c.attachmentType==="linkedmesh"||c.data?.type==="mesh"||c.data?.type==="linkedmesh";
   if(isMesh){
-   const geometry=resolveMeshGeometry(state.json,c),meshChoice={...c,path:geometry.path},asset=sourceForChoice(meshChoice);
+   const geometry=resolveMeshGeometry(state.json,c);if(hasMeshDeformTimeline(c,geometry))throw Error("This Mesh has animated deform keys. Setup-pose mask generation is blocked to avoid a clipping contour that diverges during animation.");const meshChoice={...c,path:geometry.path},asset=sourceForChoice(meshChoice);
    if(!asset)throw Error("Missing texture for Mesh "+c.attachment+" (Spine path: "+geometry.path+"). Import the matching atlas page PNG or texture.");
    const vertices=geometry.vertices.map(vertex=>transformMeshVertex(vertex,slot.bone,bd,inv));
    const im=asset.image;
