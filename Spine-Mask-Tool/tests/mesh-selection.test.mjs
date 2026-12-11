@@ -96,5 +96,5 @@ test("same-named attachments in separate skins remain separate selectable choice
   const choices = availableRegions(multiSkin);
   assert.equal(choices.filter(choice => choice.attachment === "region").length, 2);
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  assert.match(app, /k=c\\.skin\+"\\|"\+c\\.slot\+"\\|"\+c\\.attachment\+"\\|"\+c\\.path/);
+  assert.ok(app.includes('k=c.skin+"|"+c.slot+"|"+c.attachment+"|"+c.path'));
 });
