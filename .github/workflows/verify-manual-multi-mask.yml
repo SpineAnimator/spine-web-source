@@ -9,6 +9,7 @@ on:
       - Spine-Mask-Tool/core.js
       - Spine-Mask-Tool/tests/mask-executor.test.mjs
       - Spine-Mask-Tool/tests/mask-selection.test.mjs
+      - Spine-Mask-Tool/tests/bone-hierarchy.test.mjs
       - Spine-Mask-Tool/tests/reexport-cleans-generated-masks.test.mjs
       - Spine-Mask-Tool/index.html
       - .github/workflows/verify-manual-multi-mask.yml
@@ -104,6 +105,8 @@ jobs:
         run: node --input-type=module --check < Spine-Mask-Tool/app.js
       - name: Verify mask executor and safe single-region auto-selection
         run: node --test Spine-Mask-Tool/tests/mask-executor.test.mjs
+      - name: Verify empty and malformed Spine bone hierarchies remain visible
+        run: node --test Spine-Mask-Tool/tests/bone-hierarchy.test.mjs
       - name: Verify re-export removes stale generated masks safely
         run: node --test Spine-Mask-Tool/tests/reexport-cleans-generated-masks.test.mjs
       # Includes the bounded native-bridge fallback regression.
