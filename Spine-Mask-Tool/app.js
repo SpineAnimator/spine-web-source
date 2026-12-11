@@ -1,4 +1,4 @@
-import { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, maskVertices, getUnambiguousRegionIndex, parseSpineAtlas, findAtlasRegion, resolveMeshGeometry, interpolateMeshInfluences } from "./core.js?v=mesh-geometry-20261211";
+import { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, maskVertices, getUnambiguousRegionIndex, uniqueRegionChoices, parseSpineAtlas, findAtlasRegion, resolveMeshGeometry, interpolateMeshInfluences } from "./core.js?v=mesh-geometry-20261211";
 import { submitSpineProject, pollSpineResult } from "./linux-api.js?v=spine-binary-server-import-20261210";
 
 const $ = id => document.getElementById(id);
