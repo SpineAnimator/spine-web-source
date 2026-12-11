@@ -53,19 +53,29 @@ async function runCase(weighted){
   const download=await downloadWait;
   const zipPath=path.join(process.env.RUNNER_TEMP,weighted?"weighted-mesh-mask.zip":"unweighted-mesh-mask.zip");
   await download.saveAs(zipPath);
-  const py=[
-   "import sys,zipfile,json",
-   "z=zipfile.ZipFile(sys.argv[1]); names=z.namelist()",
-   "assert any(x.endswith('mesh-tex.png') for x in names), 'mesh texture lost'",
-   "p=next(x for x in names if x.endswith('-mask.json')); j=json.loads(z.read(p))",
-   "mesh=j['skins'][0]['attachments']['mesh-slot']['meshPart']",
-   "assert mesh['type']=='mesh' and len(mesh['uvs'])==8 and mesh['triangles']==[0,1,2,2,3,0], 'source Mesh geometry changed'",
-   "clip=j['skins'][0]['attachments']['auto_mask_multi']['clip']",
-   "assert clip['type']=='clipping' and clip['vertexCount']>=3, 'clip attachment missing'",
-   "weighted=sys.argv[2]=='weighted'",
-   "assert (not weighted) or (len(clip['vertices'])>clip['vertexCount']*2 and all(clip['vertices'][i]>=1 for i in range(0,len(clip['vertices']),5))), 'weighted clipping vertices were not exported'",
-   "print('SPINE_MASK_MESH_BROWSER_EXPORT_PASS',sys.argv[2],clip['vertexCount'])"
-  ].join("; ");
+  const py=`import sys,zipfile,json
+z=zipfile.ZipFile(sys.argv[1]); names=z.namelist()
+assert any(x.endswith("mesh-tex.png") for x in names), "mesh texture lost"
+p=next(x for x in names if x.endswith("-mask.json")); j=json.loads(z.read(p))
+mesh=j["skins"][0]["attachments"]["mesh-slot"]["meshPart"]
+assert mesh["type"]=="mesh" and len(mesh["uvs"])==8 and mesh["triangles"]==[0,1,2,2,3,0], "source Mesh geometry changed"
+clip=j["skins"][0]["attachments"]["auto_mask_multi"]["clip"]
+assert clip["type"]=="clipping" and clip["vertexCount"]>=3, "clip attachment missing"
+weighted=sys.argv[2]=="weighted"
+if weighted:
+ cursor=0
+ for _ in range(clip["vertexCount"]):
+  count=clip["vertices"][cursor]; cursor+=1
+  assert 1<=count<=4, "invalid weighted clipping influence count"
+  total=0
+  for _ in range(count):
+   bone=clip["vertices"][cursor]; x=clip["vertices"][cursor+1]; y=clip["vertices"][cursor+2]; weight=clip["vertices"][cursor+3]
+   cursor+=4
+   assert bone in (1,2) and all(isinstance(v,(int,float)) for v in (x,y,weight)) and weight>0, "invalid weighted clipping influence"
+   total+=weight
+  assert abs(total-1)<0.001, "weighted clipping influences must sum to one"
+ assert cursor==len(clip["vertices"]), "weighted clipping stream has trailing values"
+print("SPINE_MASK_MESH_BROWSER_EXPORT_PASS",sys.argv[2],clip["vertexCount"])`;
   execFileSync("python3",["-c",py,zipPath,weighted?"weighted":"unweighted"],{stdio:"inherit"});
   assert.deepEqual(errors,[]);
  }finally{await page.close();}
