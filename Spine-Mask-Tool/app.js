@@ -1,4 +1,4 @@
-import { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, maskVertices, getUnambiguousRegionIndex, parseSpineAtlas, findAtlasRegion } from "./core.js?v=atlas-region-textures-20261209";
+import { imageMask, availableRegions, resolveMeshGeometry, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, maskVertices, getUnambiguousRegionIndex, parseSpineAtlas, findAtlasRegion } from "./core.js?v=atlas-region-textures-20261209";
 import { submitSpineProject, pollSpineResult } from "./linux-api.js?v=spine-binary-server-import-20261210";
 
 const $ = id => document.getElementById(id);
@@ -145,13 +145,13 @@ function setTargets() {
   for (let i = 0; i < choices.length; i++) {
     const c = choices[i], opt = document.createElement("option");
     opt.value = String(i);
-    opt.textContent = c.slot + " / " + c.attachment + " (" + c.skin + ")";
+    opt.textContent = c.slot + " / " + c.attachment + " · " + (c.type || "region") + " (" + c.skin + ")";
     targetInput.append(opt);
   }
   state.choices = choices;
   $("target-row").hidden = choices.length === 0;
   if (state.json && choices.length === 0)
-    status("Skeleton loaded, but no region attachments found. Provide a region attachment in Spine.", true);
+    status("Skeleton loaded, but no selectable Region or Mesh attachments were found.", true);
   renderSelectionTree();
 }
 
@@ -232,7 +232,7 @@ function composeSelectedArtwork(entries){
   }
  }
  const inv=invertMatrix(bd.cache.get(clipBone)),items=[];
- for(const e of entries){const c=e.choice,slot=slots.find(s=>s.name===c.slot),asset=sourceForChoice(c);if(!asset)throw Error("Missing texture for "+c.attachment+" (Spine path: "+c.path+"). Import the matching .atlas file and its page PNG, or an individual region PNG.");const im=asset.image,d=c.data||{},w=Number(d.width)||im.width,h=Number(d.height)||im.height,r=(Number(d.rotation)||0)*Math.PI/180,sx=Number(d.scaleX??1),sy=Number(d.scaleY??1),co=Math.cos(r),si=Math.sin(r);
+ for(const e of entries){const c=e.choice;if(c.type==="mesh"||c.type==="linkedmesh"){resolveMeshGeometry(state.json,c);throw Error("Mesh attachment is listed and its geometry is valid, but Mesh rasterization is not enabled yet. No incorrect rectangular mask was created.");}const slot=slots.find(s=>s.name===c.slot),asset=sourceForChoice(c);if(!asset)throw Error("Missing texture for "+c.attachment+" (Spine path: "+c.path+"). Import the matching .atlas file and its page PNG, or an individual region PNG.");const im=asset.image,d=c.data||{},w=Number(d.width)||im.width,h=Number(d.height)||im.height,r=(Number(d.rotation)||0)*Math.PI/180,sx=Number(d.scaleX??1),sy=Number(d.scaleY??1),co=Math.cos(r),si=Math.sin(r);
   const a=co*w*sx/im.width,b=si*w*sx/im.width,cc=si*h*sy/im.height,dd=-co*h*sy/im.height,x=Number(d.x)||0,y=Number(d.y)||0;
   const attach=[a,b,cc,dd,x-a*im.width/2-cc*im.height/2,y-b*im.width/2-dd*im.height/2],m=multiplyMatrix(inv,multiplyMatrix(bd.cache.get(slot.bone),attach));
   const corners=[[0,0],[im.width,0],[0,im.height],[im.width,im.height]].map(([px,py])=>[m[0]*px+m[2]*py+m[4],m[1]*px+m[3]*py+m[5]]);items.push({im,m,corners,boneName:slot.bone,slotIndex:slots.findIndex(s=>s.name===slot.name)});
