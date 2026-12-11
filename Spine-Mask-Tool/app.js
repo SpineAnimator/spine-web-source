@@ -1,4 +1,4 @@
-import { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, maskVertices, getUnambiguousRegionIndex, parseSpineAtlas, findAtlasRegion, resolveMeshGeometry } from "./core.js?v=mesh-geometry-20261211";
+import { imageMask, availableRegions, exportJson, exportLocalEditorMask, exportLocalEditorMultiMask, maskVertices, getUnambiguousRegionIndex, parseSpineAtlas, findAtlasRegion, resolveMeshGeometry, interpolateMeshInfluences } from "./core.js?v=mesh-geometry-20261211";
 import { submitSpineProject, pollSpineResult } from "./linux-api.js?v=spine-binary-server-import-20261210";
 
 const $ = id => document.getElementById(id);
@@ -333,22 +333,10 @@ function meshClipInfluenceAt(source,point){
   if(!best||bary.distance<best.distance)best={...bary,ids};
  }
  if(!best)return null;
- const merged=new Map(),bones=state.json.bones||[];
- for(let k=0;k<3;k++){
-  const vertex=source.mesh.originalVertices[best.ids[k]],factor=best.weights[k];
-  for(const influence of vertex.influences){
-   const boneIndex=influence.boneIndex===null?source.boneIndex:influence.boneIndex;
-   const weight=factor*influence.weight;if(weight<=1e-8)continue;
-   const item=merged.get(boneIndex)||{boneIndex,x:0,y:0,weight:0};
-   item.x+=influence.x*weight;item.y+=influence.y*weight;item.weight+=weight;merged.set(boneIndex,item);
-  }
- }
- const influences=[...merged.values()].filter(item=>item.weight>1e-6)
-  .map(item=>({...item,x:item.x/item.weight,y:item.y/item.weight}))
-  .sort((x,y)=>y.weight-x.weight).slice(0,4);
- const total=influences.reduce((sum,item)=>sum+item.weight,0);
- if(!total) return null;
- for(const influence of influences)influence.weight/=total;
+ const influences=interpolateMeshInfluences(
+  source.mesh.originalVertices,best.ids,best.weights,source.boneIndex
+ );
+ if(!influences.length)return null;
  return{distance:best.distance,influences};
 }
 function weightedMaskVertices(composition,maskPoints){
