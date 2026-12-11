@@ -191,7 +191,7 @@ try{
     {name:"mesh.png",mimeType:"image/png",buffer:texture}
   ]);
   await page.waitForSelector('#selection-tree label.tree-row',{timeout:20000});
-  const meshChoice=page.locator("#selection-tree label.tree-row").filter({hasText:"mesh · mesh (default)"}).locator("input");
+  const meshChoice=page.locator("#selection-tree label.tree-row").filter({hasText:"bodyMesh · mesh (default)"}).locator("input");
   await meshChoice.check();
   assert.match(await page.locator("#do-all").textContent(),/Make Mask · 1/);
   const meshDownloadWait=page.waitForEvent("download",{timeout:60000});
