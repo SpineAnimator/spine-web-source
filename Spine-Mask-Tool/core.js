@@ -574,6 +574,102 @@ function intersects(points) {
   }
   return false;
 }
+// Resolve Spine 4.3 mesh geometry, including linked-mesh inheritance and weighted vertex encoding.
+export function resolveMeshGeometry(json, choice) {
+  if (!json || !choice || typeof choice.slot !== "string" || typeof choice.attachment !== "string")
+    throw new TypeError("A Spine project and selected attachment are required.");
+  const skins = Array.isArray(json.skins) ? json.skins :
+    Object.entries(json.skins || {}).map(([name, attachments]) => ({ name, attachments }));
+  const find = (skinName, slotName, attachmentName) => {
+    const skin = skins.find(item => (item.name || "default") === (skinName || "default"));
+    return skin?.attachments?.[slotName]?.[attachmentName] || null;
+  };
+  const chain = new Set();
+  const resolve = (skinName, slotName, attachmentName) => {
+    const key = [skinName || "default", slotName, attachmentName].join("|");
+    if (chain.has(key)) throw Error("Linked Mesh parent cycle detected.");
+    chain.add(key);
+    const data = find(skinName, slotName, attachmentName);
+    if (!data) throw Error("Linked Mesh parent is missing: " + key);
+    if (data.type === "linkedmesh") {
+      if (!data.parent) throw Error("Linked Mesh has no parent attachment: " + attachmentName);
+      const parent = resolve(data.skin || skinName || "default", slotName, data.parent);
+      chain.delete(key);
+      return {
+        ...parent,
+        path: data.path || parent.path || data.parent,
+        linked: true,
+        deform: data.deform === true,
+        sourceSkin: data.skin || skinName || "default",
+        sourceAttachment: data.parent
+      };
+    }
+    if (data.type !== "mesh") throw Error("Linked Mesh parent is not a mesh: " + attachmentName);
+    chain.delete(key);
+    return {
+      data,
+      path: data.path || attachmentName,
+      linked: false,
+      deform: false,
+      sourceSkin: skinName || "default",
+      sourceAttachment: attachmentName
+    };
+  };
+  const selected = choice.data || find(choice.skin, choice.slot, choice.attachment);
+  if (!selected) throw Error("Selected mesh attachment is missing.");
+  const resolved = selected.type === "linkedmesh"
+    ? resolve(choice.skin, choice.slot, choice.attachment)
+    : { data: selected, path: selected.path || choice.path || choice.attachment,
+        linked: false, deform: false, sourceSkin: choice.skin || "default",
+        sourceAttachment: choice.attachment };
+  const data = resolved.data;
+  const uvs = data.uvs, triangles = data.triangles;
+  if (!Array.isArray(uvs) || !uvs.length || uvs.length % 2)
+    throw Error("Mesh UV coordinates are missing or malformed.");
+  const count = uvs.length / 2;
+  if (!Array.isArray(triangles) || !triangles.length || triangles.length % 3 ||
+      triangles.some(index => !Number.isInteger(index) || index < 0 || index >= count))
+    throw Error("Mesh triangle indices are missing or invalid.");
+  const vertices = data.vertices;
+  if (!Array.isArray(vertices)) throw Error("Mesh vertices are missing.");
+  const output = [];
+  if (Array.isArray(data.bones)) {
+    const bones = data.bones;
+    let boneCursor = 0, vertexCursor = 0;
+    for (let i = 0; i < count; i++) {
+      const boneCount = bones[boneCursor++];
+      if (!Number.isInteger(boneCount) || boneCount < 1 || boneCount > 64 ||
+          boneCursor + boneCount > bones.length)
+        throw Error("Invalid weighted Mesh bone indices.");
+      const influences = [];
+      for (let j = 0; j < boneCount; j++) {
+        const boneIndex = bones[boneCursor++];
+        const x = vertices[vertexCursor++], y = vertices[vertexCursor++], weight = vertices[vertexCursor++];
+        if (!Number.isInteger(boneIndex) || boneIndex < 0 || boneIndex >= (json.bones || []).length ||
+            !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(weight) || weight <= 0)
+          throw Error("Invalid weighted Mesh vertex influence.");
+        influences.push({ boneIndex, x, y, weight });
+      }
+      const total = influences.reduce((sum, item) => sum + item.weight, 0);
+      if (Math.abs(total - 1) > 0.01) throw Error("Weighted Mesh vertex weights must sum to 1.");
+      output.push({ influences });
+    }
+    if (boneCursor !== bones.length || vertexCursor !== vertices.length)
+      throw Error("Weighted Mesh vertex data length does not match its UVs.");
+  } else {
+    if (vertices.length !== count * 2 || vertices.some(value => !Number.isFinite(value)))
+      throw Error("Unweighted Mesh vertices do not match its UVs.");
+    for (let i = 0; i < count; i++)
+      output.push({ influences: [{ boneIndex: null, x: vertices[i * 2], y: vertices[i * 2 + 1], weight: 1 }] });
+  }
+  if (uvs.some(value => !Number.isFinite(value) || value < -0.001 || value > 1.001))
+    throw Error("Mesh UV coordinates must be normalized to the texture region.");
+  return { vertices: output, uvs: uvs.slice(), triangles: triangles.slice(),
+    path: resolved.path, weighted: Array.isArray(data.bones), linked: resolved.linked,
+    deform: resolved.deform, sourceSkin: resolved.sourceSkin,
+    sourceAttachment: resolved.sourceAttachment, data };
+}
+
 export function availableRegions(json) {
   const result = [];
   if (!json || !Array.isArray(json.slots)) return result;
