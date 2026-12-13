@@ -143,9 +143,15 @@ legacy
     [4, 5, 6, 7, 1, 2, 10, 11]);
 });
 
+test("weighted Mesh clipping vertices receive a flat influence array", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(app, /candidate=\{distance:nearest\.distance,influences:interpolateMeshInfluences\(triangle,nearest\.weights\)\.influences\};/);
+  assert.doesNotMatch(app, /candidate=\{distance:nearest\.distance,influences:interpolateMeshInfluences\(triangle,nearest\.weights\)\};/);
+});
+
 test("Make Mask resolves selected region attachments through the imported atlas page", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  assert.match(app, /parseSpineAtlas,\s*findAtlasRegion\s*\}\s*from\s*["']\.\/core\.js\?v=atlas-region-textures-20261209/);
+  assert.match(app, /parseSpineAtlas,\s*findAtlasRegion\s*\}\s*from\s*["']\.\/core\.js(?:\?v=[^"']+)?["']/);
   assert.match(app, /parseSpineAtlas\(await file\.text\(\)\)/);
   assert.match(app, /findAtlasRegion\(state\.atlases,\s*c\)/);
   assert.match(app, /context\.rotate\(rotation === 90 \? -Math\.PI \/ 2/);

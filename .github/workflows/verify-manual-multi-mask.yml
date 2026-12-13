@@ -9,6 +9,7 @@ on:
       - Spine-Mask-Tool/core.js
       - Spine-Mask-Tool/tests/mask-executor.test.mjs
       - Spine-Mask-Tool/tests/mask-selection.test.mjs
+      - Spine-Mask-Tool/tests/mesh-selection.test.mjs
       - Spine-Mask-Tool/tests/reexport-cleans-generated-masks.test.mjs
       - Spine-Mask-Tool/index.html
       - .github/workflows/verify-manual-multi-mask.yml
@@ -104,6 +105,8 @@ jobs:
       - name: Verify re-export removes stale generated masks safely
         run: node --test Spine-Mask-Tool/tests/reexport-cleans-generated-masks.test.mjs
       # Includes the bounded native-bridge fallback regression.
+      - name: Verify Region, Mesh and Linked Mesh selection contract
+        run: node --test Spine-Mask-Tool/tests/mesh-selection.test.mjs
       - name: Verify single-region selection contract
         run: node --test Spine-Mask-Tool/tests/mask-selection.test.mjs
       - name: Verify native Editor commit failures reach the user
