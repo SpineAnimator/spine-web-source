@@ -114,7 +114,7 @@ try{
   const wait=page.waitForEvent("download",{timeout:60000});
   await page.locator("#do-all").click();
   const download=await wait;
-  assert.match(download.suggestedFilename(),/-complete-spine-mask\.zip$/);
+  assert.match(meshDownload.suggestedFilename(),/-complete-spine-mask\.zip$/);
   const zipPath=path.join(process.env.RUNNER_TEMP,"manual-multi-mask-ui.zip");
   await download.saveAs(zipPath);
   const py=[
