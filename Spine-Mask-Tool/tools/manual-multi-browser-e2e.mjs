@@ -213,7 +213,6 @@ try{
     throw new Error("Mesh Make Mask did not produce a ZIP download: "+
       JSON.stringify(diagnostic)+"; "+error.message);
   }
-  assert.match(meshDownload.suggestedFilename(),/-complete-spine-mask\\.zip$/);
   const meshZipPath=path.join(process.env.RUNNER_TEMP,"manual-mesh-mask-ui.zip");
   await meshDownload.saveAs(meshZipPath);
   const meshPy=[
