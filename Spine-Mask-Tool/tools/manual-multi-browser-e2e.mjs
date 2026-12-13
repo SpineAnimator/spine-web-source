@@ -196,7 +196,22 @@ try{
   assert.match(await page.locator("#do-all").textContent(),/Make Mask · 1/);
   const meshDownloadWait=page.waitForEvent("download",{timeout:60000});
   await page.locator("#do-all").click();
-  const meshDownload=await meshDownloadWait;
+  let meshDownload;
+  try {
+    meshDownload=await meshDownloadWait;
+  } catch(error) {
+    const diagnostic=await page.evaluate(()=>({
+      status:document.querySelector("#status")?.textContent||"",
+      button:document.querySelector("#do-all")?.textContent||"",
+      disabled:!!document.querySelector("#do-all")?.disabled,
+      checked:[...document.querySelectorAll("#selection-tree input:checked")].map(input=>({
+        type:input.dataset.treeType,id:input.dataset.treeId,
+        label:input.closest("label")?.textContent||""
+      }))
+    }));
+    throw new Error("Mesh Make Mask did not produce a ZIP download: "+
+      JSON.stringify(diagnostic)+"; "+error.message);
+  }
   assert.match(meshDownload.suggestedFilename(),/-complete-spine-mask\\.zip$/);
   const meshZipPath=path.join(process.env.RUNNER_TEMP,"manual-mesh-mask-ui.zip");
   await meshDownload.saveAs(meshZipPath);
