@@ -132,6 +132,45 @@ test("weighted mesh rejects non-normalized bone weights", () => {
   assert.throws(() => resolveMeshGeometry(malformed, choice), /weights must sum to 1/i);
 });
 
+test("weighted clipping export serializes each vertex influence list in stable bone-index order", () => {
+  const skeleton = {
+    skeleton: { spine: "4.3.26" },
+    bones: [{ name: "root" }, { name: "left", parent: "root" }, { name: "right", parent: "root" }],
+    slots: [{ name: "body", bone: "root", attachment: "body" }],
+    skins: [{ name: "default", attachments: { body: { body: { type: "region", path: "body" } } } }]
+  };
+  const weighted = [
+    { influences: [
+      { boneIndex: 2, x: 20, y: 0, weight: 0.6 },
+      { boneIndex: 1, x: 10, y: 0, weight: 0.4 }
+    ] },
+    { influences: [
+      { boneIndex: 1, x: 0, y: 10, weight: 0.4 },
+      { boneIndex: 2, x: 0, y: 20, weight: 0.6 }
+    ] },
+    { influences: [
+      { boneIndex: 2, x: 20, y: 20, weight: 0.8 },
+      { boneIndex: 1, x: 10, y: 10, weight: 0.2 }
+    ] }
+  ];
+  const result = exportLocalEditorMultiMask(
+    skeleton, ["body"], [[0,0],[10,0],[0,10]], "root", "body", "body", weighted
+  );
+  const values = result.json.skins[0].attachments.auto_mask_multi.clip.vertices;
+  let cursor = 0;
+  for (let vertex = 0; vertex < 3; vertex++) {
+    const count = values[cursor++];
+    const indices = [];
+    for (let influence = 0; influence < count; influence++) {
+      indices.push(values[cursor]);
+      cursor += 4;
+    }
+    assert.deepEqual(indices, [...indices].sort((a, b) => a - b),
+      `vertex ${vertex} influence bone indices must be serialized in ascending order`);
+  }
+  assert.equal(cursor, values.length);
+});
+
 test("weighted clipping export preserves more than four valid bone influences", () => {
   const bones = [{ name: "root" }, ...Array.from({ length: 5 }, (_, i) => ({ name: "bone" + i, parent: "root" }))];
   const skeleton = {

@@ -866,12 +866,14 @@ export function exportLocalEditorMultiMask(original, selectedSlots, points, clip
   const startIndex=json.slots.findIndex(s=>s.name===firstSlot);
   const endIndex=json.slots.findIndex(s=>s.name===lastSlot);
   const encodedVertices=weightedVertices
-    ? weightedVertices.flatMap(vertex=>[
-        vertex.influences.length,
-        ...vertex.influences.flatMap(influence=>[
+    ? weightedVertices.flatMap(vertex=>{
+        // Keep the bone stream canonical per vertex. Spine 4.3.26's native
+        // importer rejects clipping vertices when influence order varies.
+        const influences=vertex.influences.slice().sort((a,b)=>a.boneIndex-b.boneIndex);
+        return [influences.length,...influences.flatMap(influence=>[
           influence.boneIndex,round(influence.x),round(influence.y),round(influence.weight)
-        ])
-      ])
+        ])];
+      })
     : points.flatMap(([x,y])=>[round(x),round(y)]);
   const clip={type:"clipping",end:lastSlot,vertexCount:points.length,vertices:encodedVertices};
   const base="auto_mask_multi";
