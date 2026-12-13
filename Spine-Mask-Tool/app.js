@@ -382,7 +382,7 @@ function weightedMaskVertices(composition,maskPoints){
      const nearest=closestTriangleWeights(point,...triangle.points);
      if(!nearest)continue;
      if(!candidate||nearest.distance<candidate.distance)
-      candidate={distance:nearest.distance,influences:interpolateMeshInfluences(triangle,nearest.weights)};
+      candidate={distance:nearest.distance,influences:interpolateMeshInfluences(triangle,nearest.weights).influences};
     }
    }else{
     const imagePoint=pointThroughMatrix(source.imageFromClip,point);
