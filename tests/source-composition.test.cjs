@@ -74,9 +74,14 @@ test('allows a styled layer only after the parser pipeline marks its rendering a
 
 test('applies isolated group opacity after child layers have been composited',()=>{
   const {applyOpacityToRGBA}=require('../source-composition.js');
-  const overlappedGroup=new Uint8ClampedArray([255,0,0,255,0,0,255,255]);
+  // Two opaque child pixels have already been composited into one opaque group pixel.
+  const overlappedGroup=new Uint8ClampedArray([128,64,32,255]);
   const result=applyOpacityToRGBA(overlappedGroup,0.5);
-  assert.deepEqual(Array.from(result),[255,0,0,128,0,0,255,128]);
+  assert.deepEqual(Array.from(result),[128,64,32,128]);
+  // Applying 50% to each overlapping child instead would produce 75% alpha.
+  const independentlyFadedAlpha=255*0.5+(255*0.5)*(1-0.5);
+  assert.equal(Math.round(independentlyFadedAlpha),191);
+  assert.equal(result[3],128);
 });
 
 test('rejects invalid isolated group opacity values',()=>{
