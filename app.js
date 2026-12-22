@@ -509,35 +509,55 @@
           walk(layer, enabled);
           if (alpha < 1 && renderLayers.length > renderStart) {
             const composition = window.SpineSourceComposition;
-            if (typeof composition?.applyOpacityToRGBA !== 'function')
+            if (typeof composition?.applyOpacityToRGBA !== 'function' ||
+                typeof composition?.hasOverlappingAlpha !== 'function')
               throw Error('PSD group-opacity renderer failed to load');
-            const groupCanvas = document.createElement('canvas');
-            groupCanvas.width = psd.width;
-            groupCanvas.height = psd.height;
-            const groupContext = groupCanvas.getContext('2d');
-            for (const item of renderLayers.slice(renderStart))
-              groupContext.drawImage(item.canvas, item.bounds.x, item.bounds.y);
-            const groupPixels = groupContext.getImageData(0, 0, psd.width, psd.height);
-            groupPixels.data.set(composition.applyOpacityToRGBA(groupPixels.data, alpha));
-            groupContext.putImageData(groupPixels, 0, 0);
-            const groupName = String(layer.name || 'group');
-            let id = groupName.replace(/[^\w.-]/g, '_').slice(0,70) || 'group';
-            const base = id; let suffix = 1;
-            while (names.has(id)) id = base + '_' + suffix++;
-            names.add(id);
-            const bounds = { x: 0, y: 0, width: psd.width, height: psd.height };
-            layers.splice(layerStart, layers.length - layerStart, { id, image: groupCanvas.toDataURL('image/png'), bounds });
-            const childDiagnostics = renderLayers.slice(renderStart).map(item => item.diagnostic);
-            const effects = childDiagnostics.flatMap(item => item.effects || []);
-            const masks = childDiagnostics.flatMap(item => item.masks || []);
-            renderLayers.splice(renderStart, renderLayers.length - renderStart, {
-              canvas: groupCanvas, bounds,
-              diagnostic: { id, name: groupName, effects, masks,
-                appliedEffects: childDiagnostics.flatMap(item => item.appliedEffects || []),
-                appliedMasks: childDiagnostics.flatMap(item => item.appliedMasks || []),
-                renderingBaked: childDiagnostics.every(item => item.renderingBaked === true),
-                flattenedGroup: true }
-            });
+            const children = renderLayers.slice(renderStart);
+            const overlapInputs = children.map(item => ({
+              width: item.canvas.width, height: item.canvas.height,
+              x: item.bounds.x, y: item.bounds.y,
+              data: item.canvas.getContext('2d').getImageData(0, 0, item.canvas.width, item.canvas.height).data
+            }));
+            if (!composition.hasOverlappingAlpha(overlapInputs, psd.width, psd.height)) {
+              // With disjoint visible pixels, applying group opacity to each child
+              // is pixel-equivalent to isolated group opacity and preserves animation layers.
+              children.forEach((item, index) => {
+                const context = item.canvas.getContext('2d');
+                const pixels = context.getImageData(0, 0, item.canvas.width, item.canvas.height);
+                pixels.data.set(composition.applyOpacityToRGBA(pixels.data, alpha));
+                context.putImageData(pixels, 0, 0);
+                layers[layerStart + index].image = item.canvas.toDataURL('image/png');
+              });
+            } else {
+              // Overlapping children must be composited before group opacity is applied.
+              const groupCanvas = document.createElement('canvas');
+              groupCanvas.width = psd.width;
+              groupCanvas.height = psd.height;
+              const groupContext = groupCanvas.getContext('2d');
+              for (const item of children)
+                groupContext.drawImage(item.canvas, item.bounds.x, item.bounds.y);
+              const groupPixels = groupContext.getImageData(0, 0, psd.width, psd.height);
+              groupPixels.data.set(composition.applyOpacityToRGBA(groupPixels.data, alpha));
+              groupContext.putImageData(groupPixels, 0, 0);
+              const groupName = String(layer.name || 'group');
+              let id = groupName.replace(/[^\w.-]/g, '_').slice(0,70) || 'group';
+              const base = id; let suffix = 1;
+              while (names.has(id)) id = base + '_' + suffix++;
+              names.add(id);
+              const bounds = { x: 0, y: 0, width: psd.width, height: psd.height };
+              layers.splice(layerStart, layers.length - layerStart, { id, image: groupCanvas.toDataURL('image/png'), bounds });
+              const childDiagnostics = children.map(item => item.diagnostic);
+              const effects = childDiagnostics.flatMap(item => item.effects || []);
+              const masks = childDiagnostics.flatMap(item => item.masks || []);
+              renderLayers.splice(renderStart, renderLayers.length - renderStart, {
+                canvas: groupCanvas, bounds,
+                diagnostic: { id, name: groupName, effects, masks,
+                  appliedEffects: childDiagnostics.flatMap(item => item.appliedEffects || []),
+                  appliedMasks: childDiagnostics.flatMap(item => item.appliedMasks || []),
+                  renderingBaked: childDiagnostics.every(item => item.renderingBaked === true),
+                  flattenedGroup: true }
+              });
+            }
           }
           continue;
         }
