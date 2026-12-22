@@ -65,3 +65,19 @@ test('disabled masks are no-ops and feathered masks are explicitly unsupported',
   });
   assert.ok(feathered.unsupported.some(item => /feather/i.test(item)));
 });
+
+test('normalizes 16-bit and float mask samples before applying alpha', () => {
+  const source = rgba([255, 255]);
+  const sixteenBit = new Uint16Array([0, 0, 0, 65535]);
+  const float = new Float32Array([0.5, 0.5, 0.5, 1]);
+  const a = rasterizeLayerMask({
+    data: source, width: 1, height: 1,
+    mask: { imageData: { data: sixteenBit, width: 1, height: 1 } }
+  });
+  const b = rasterizeLayerMask({
+    data: source, width: 1, height: 1,
+    mask: { imageData: { data: float, width: 1, height: 1 } }
+  });
+  assert.equal(a.data[3], 0);
+  assert.equal(b.data[3], 128);
+});
