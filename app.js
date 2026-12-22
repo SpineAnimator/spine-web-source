@@ -492,7 +492,7 @@
     const composite = canvasOf(psd.imageData || psd.canvas || psd);
     if (!composite) throw Error('PSD composite is unavailable');
     const layers = [], renderLayers = [], names = new Set();
-    function walk(container, visible = true, opacity = 1) {
+    function walk(container, visible = true) {
       for (const layer of (container.children || []).slice().reverse()) {
         const enabled = visible && layer.hidden !== true;
         if (!enabled) continue;
@@ -500,8 +500,47 @@
           throw Error('Rasterize unsupported blend mode: ' + layer.blendMode);
         let alpha = layer.opacity === undefined ? 1 : Number(layer.opacity);
         if (alpha > 1) alpha /= 255;
-        alpha = Math.max(0, Math.min(1, alpha * opacity));
-        if (layer.children && layer.children.length) { walk(layer, enabled, alpha); continue; }
+        alpha = Math.max(0, Math.min(1, alpha));
+        if (layer.children && layer.children.length) {
+          if (layer.effects || layer.mask || layer.realMask || layer.vectorMask || layer.userMask || layer.filterMask || layer.filterEffectsMasks)
+            throw Error('PSD_GROUP_RENDERING_UNSUPPORTED: group-level effects or masks must be rasterized before export: ' + String(layer.name || 'unnamed group'));
+          const layerStart = layers.length;
+          const renderStart = renderLayers.length;
+          walk(layer, enabled);
+          if (alpha < 1 && renderLayers.length > renderStart) {
+            const composition = window.SpineSourceComposition;
+            if (typeof composition?.applyOpacityToRGBA !== 'function')
+              throw Error('PSD group-opacity renderer failed to load');
+            const groupCanvas = document.createElement('canvas');
+            groupCanvas.width = psd.width;
+            groupCanvas.height = psd.height;
+            const groupContext = groupCanvas.getContext('2d');
+            for (const item of renderLayers.slice(renderStart))
+              groupContext.drawImage(item.canvas, item.bounds.x, item.bounds.y);
+            const groupPixels = groupContext.getImageData(0, 0, psd.width, psd.height);
+            groupPixels.data.set(composition.applyOpacityToRGBA(groupPixels.data, alpha));
+            groupContext.putImageData(groupPixels, 0, 0);
+            const groupName = String(layer.name || 'group');
+            let id = groupName.replace(/[^\\w.-]/g, '_').slice(0,70) || 'group';
+            const base = id; let suffix = 1;
+            while (names.has(id)) id = base + '_' + suffix++;
+            names.add(id);
+            const bounds = { x: 0, y: 0, width: psd.width, height: psd.height };
+            layers.splice(layerStart, layers.length - layerStart, { id, image: groupCanvas.toDataURL('image/png'), bounds });
+            const childDiagnostics = renderLayers.slice(renderStart).map(item => item.diagnostic);
+            const effects = childDiagnostics.flatMap(item => item.effects || []);
+            const masks = childDiagnostics.flatMap(item => item.masks || []);
+            renderLayers.splice(renderStart, renderLayers.length - renderStart, {
+              canvas: groupCanvas, bounds,
+              diagnostic: { id, name: groupName, effects, masks,
+                appliedEffects: childDiagnostics.flatMap(item => item.appliedEffects || []),
+                appliedMasks: childDiagnostics.flatMap(item => item.appliedMasks || []),
+                renderingBaked: childDiagnostics.every(item => item.renderingBaked === true),
+                flattenedGroup: true }
+            });
+          }
+          continue;
+        }
         const original = canvasOf(layer.imageData || layer.canvas || layer);
         if (!original) continue;
         let canvas = document.createElement('canvas');
