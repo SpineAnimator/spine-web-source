@@ -1,0 +1,30 @@
+name: PSD bitmap layer mask tests
+
+on:
+  push:
+    branches: [main, 'fix/psd-bitmap-layer-mask-rasterization']
+    paths:
+      - 'app.js'
+      - 'layer-effects.js'
+      - 'tests/layer-effects-mask.test.js'
+      - '.github/workflows/psd-bitmap-layer-mask-tests.yml'
+  pull_request:
+    paths:
+      - 'app.js'
+      - 'layer-effects.js'
+      - 'tests/layer-effects-mask.test.js'
+      - '.github/workflows/psd-bitmap-layer-mask-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bitmap-mask:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/layer-effects-mask.test.js
