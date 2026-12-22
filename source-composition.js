@@ -26,6 +26,20 @@
     return {equivalent:meanAbsoluteError<=meanTolerance&&changedPixelRatio<=pixelTolerance,
       meanAbsoluteError,changedPixelRatio,pixels};
   }
+  function applyOpacityToRGBA(pixels,opacity){
+    if(!pixels||pixels.length===0||pixels.length%4!==0)
+      throw new TypeError('RGBA pixel buffer must be non-empty and divisible by four');
+    if(!Number.isFinite(opacity)||opacity<0||opacity>1)
+      throw new RangeError('Group opacity must be between 0 and 1');
+    const result=new Uint8ClampedArray(pixels.length);
+    for(let i=0;i<pixels.length;i+=4){
+      result[i]=pixels[i];
+      result[i+1]=pixels[i+1];
+      result[i+2]=pixels[i+2];
+      result[i+3]=Math.round(pixels[i+3]*opacity);
+    }
+    return result;
+  }
   function describeLayerEffects(layers){
     return (Array.isArray(layers)?layers:[]).filter(layer=>
       (Array.isArray(layer.effects)&&layer.effects.length)||(Array.isArray(layer.masks)&&layer.masks.length)
@@ -51,7 +65,7 @@
     }
     return {ready:blockedLayers.length===0,blockedLayers};
   }
-  const api={compareRGBA,describeLayerEffects,inspectLayerRendering};
+  const api={compareRGBA,applyOpacityToRGBA,describeLayerEffects,inspectLayerRendering};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   if(root)root.SpineSourceComposition=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
