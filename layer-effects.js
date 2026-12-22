@@ -236,11 +236,16 @@
     const density=clamp(finite(mask.userMaskDensity,1));
     for(let y=0;y<height;y++)for(let x=0;x<width;x++){
       const mx=layerLeft+x-originX,my=layerTop+y-originY;
-      const value=mx>=0&&my>=0&&mx<mw&&my<mh
+      const rawValue=mx>=0&&my>=0&&mx<mw&&my<mh
         ? maskData[(Math.floor(my)*mw+Math.floor(mx))*4]
         : defaultValue;
+      const value=maskData instanceof Uint16Array
+        ? clamp(rawValue/65535)
+        : maskData instanceof Float32Array
+          ? clamp(rawValue<=1?rawValue:rawValue/255)
+          : clamp(rawValue/255);
       const p=(y*width+x)*4+3;
-      const visibility=1-density+density*(value/255);
+      const visibility=1-density+density*value;
       output[p]=Math.round(output[p]*visibility);
     }
     return {data:output,applied:true,unsupported};
