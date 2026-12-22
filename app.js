@@ -521,7 +521,7 @@
             groupPixels.data.set(composition.applyOpacityToRGBA(groupPixels.data, alpha));
             groupContext.putImageData(groupPixels, 0, 0);
             const groupName = String(layer.name || 'group');
-            let id = groupName.replace(/[^\\w.-]/g, '_').slice(0,70) || 'group';
+            let id = groupName.replace(/[^\w.-]/g, '_').slice(0,70) || 'group';
             const base = id; let suffix = 1;
             while (names.has(id)) id = base + '_' + suffix++;
             names.add(id);
