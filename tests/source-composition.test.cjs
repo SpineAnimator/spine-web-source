@@ -71,3 +71,44 @@ test('allows a styled layer only after the parser pipeline marks its rendering a
   assert.equal(result.ready,true);
   assert.deepEqual(result.blockedLayers,[]);
 });
+
+test('applies isolated group opacity after child layers have been composited',()=>{
+  const {applyOpacityToRGBA}=require('../source-composition.js');
+  // Two opaque child pixels have already been composited into one opaque group pixel.
+  const overlappedGroup=new Uint8ClampedArray([128,64,32,255]);
+  const result=applyOpacityToRGBA(overlappedGroup,0.5);
+  assert.deepEqual(Array.from(result),[128,64,32,128]);
+  // Applying 50% to each overlapping child instead would produce 75% alpha.
+  const independentlyFadedAlpha=255*0.5+(255*0.5)*(1-0.5);
+  assert.equal(Math.round(independentlyFadedAlpha),191);
+  assert.equal(result[3],128);
+});
+
+test('rejects invalid isolated group opacity values',()=>{
+  const {applyOpacityToRGBA}=require('../source-composition.js');
+  assert.throws(()=>applyOpacityToRGBA(new Uint8ClampedArray([0,0,0,255]),1.5),/opacity/);
+});
+
+
+test('preserves separate child layers when their visible alpha pixels do not overlap',()=>{
+  const {hasOverlappingAlpha}=require('../source-composition.js');
+  const left={width:2,height:1,x:0,y:0,data:new Uint8ClampedArray([255,0,0,255,255,0,0,0])};
+  const right={width:2,height:1,x:0,y:0,data:new Uint8ClampedArray([0,0,0,0,0,255,0,255])};
+  assert.equal(hasOverlappingAlpha([left,right],2,1),false);
+});
+
+test('requires isolated group flattening when child alpha pixels overlap',()=>{
+  const {hasOverlappingAlpha}=require('../source-composition.js');
+  const first={width:2,height:1,x:0,y:0,data:new Uint8ClampedArray([255,0,0,255,0,0,0,0])};
+  const second={width:2,height:1,x:0,y:0,data:new Uint8ClampedArray([0,0,255,128,0,0,0,0])};
+  assert.equal(hasOverlappingAlpha([first,second],2,1),true);
+});
+
+test('detects overlap using translated layer bounds, not local pixel coordinates',()=>{
+  const {hasOverlappingAlpha}=require('../source-composition.js');
+  const first={width:1,height:1,x:0,y:0,data:new Uint8ClampedArray([255,0,0,255])};
+  const touching={width:1,height:1,x:1,y:0,data:new Uint8ClampedArray([0,0,255,255])};
+  const overlapping={width:1,height:1,x:0,y:0,data:new Uint8ClampedArray([0,0,255,255])};
+  assert.equal(hasOverlappingAlpha([first,touching],2,1),false);
+  assert.equal(hasOverlappingAlpha([first,overlapping],2,1),true);
+});

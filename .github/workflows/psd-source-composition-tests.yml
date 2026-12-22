@@ -1,0 +1,32 @@
+name: PSD isolated group opacity tests
+
+on:
+  push:
+    branches: [main, 'fix/psd-isolated-group-opacity']
+    paths:
+      - 'app.js'
+      - 'source-composition.js'
+      - 'tests/source-composition.test.cjs'
+      - '.github/workflows/psd-source-composition-tests.yml'
+  pull_request:
+    paths:
+      - 'app.js'
+      - 'source-composition.js'
+      - 'tests/source-composition.test.cjs'
+      - '.github/workflows/psd-source-composition-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  source-composition:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --check app.js
+      - run: node --check source-composition.js
+      - run: node --test tests/source-composition.test.cjs
