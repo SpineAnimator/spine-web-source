@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { safePath, flattenLayers, validateDocument, readPngDimensions } = require('../psd2json-import.js');
+const { safePath, flattenLayers, validateDocument, readPngDimensions, makeUniqueId } = require('../psd2json-import.js');
 
 const layer = (overrides = {}) => ({
   name: 'spark', index: 0, namePath: ['spark'], indexPath: [0],
@@ -86,4 +86,11 @@ test('validates PNG signature and IHDR dimensions before decoding layer assets',
   view.setUint32(20, 3, false);
   assert.deepEqual(await readPngDimensions(new Blob([bytes])), { width: 2, height: 3 });
   await assert.rejects(readPngDimensions(new Blob([new Uint8Array(24)])), /not a valid PNG/);
+});
+
+test('generates unique stable layer IDs for repeated Photoshop layer names', () => {
+  const used = new Set();
+  assert.equal(makeUniqueId('shine', 0, used), 'shine');
+  assert.equal(makeUniqueId('shine', 1, used), 'shine_1');
+  assert.equal(makeUniqueId('shine', 2, used), 'shine_2');
 });
