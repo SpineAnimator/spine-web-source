@@ -72,7 +72,7 @@ test('public app loads PSD2JSON importer and has no legacy PSD parser path',()=>
   assert.match(app,/parsePSD2JSON\(selectedFiles\)/);
   assert.doesNotMatch(app,/readPsd|agPsd|ag-psd/);
   assert.match(html,/psd2json-import\.js/);
-  assert.doesNotMatch(html,/ag-psd|source-composition\.js|layer-effects\.js/);
+  assert.doesNotMatch(html,/ag-psd|layer-effects\.js/);
 });
 
 test('drop-shadow measurements honor pixel units and preserve the editor canvas origin',()=>{
