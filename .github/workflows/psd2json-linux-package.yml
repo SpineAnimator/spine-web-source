@@ -1,10 +1,12 @@
 name: Build PSD2JSON package (Ubuntu)
 
 on:
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       release_tag:
-        description: Public GitHub Release tag containing the PSD2JSON export ZIP
+        description: Public GitHub Release tag containing psd2json-export.zip
         required: true
         type: string
   pull_request:
@@ -35,11 +37,11 @@ jobs:
       - name: Run package builder tests
         run: python -m unittest discover -s tests -p 'test_psd2json_package_builder.py' -v
       - name: Download PSD2JSON export from public release
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ inputs.release_tag }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
         run: |
           set -euo pipefail
           mkdir -p incoming
