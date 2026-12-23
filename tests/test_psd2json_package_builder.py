@@ -80,6 +80,30 @@ class PackageBuilderTests(unittest.TestCase):
                 "minAlpha": 0, "maxAlpha": 255,
             })
 
+
+    def test_reports_empty_duplicate_and_bounds_overlap_layers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "input.zip"
+            output = Path(directory) / "output.zip"
+            first = layer(path="images/first.png", bounds=[0, 0, 4, 4])
+            second = layer(path="images/second.png", bounds=[2, 2, 6, 6])
+            empty = layer(path="images/unused.png", bounds=[0, 0, 1, 1], empty=True)
+            metadata = {"name": "audit.psd", "size": [20, 20],
+                        "options": {"flattenOpacity": True},
+                        "layers": [first, second, empty]}
+            make_archive(source, metadata=metadata, entries={
+                "images/first.png": png(4, 4),
+                "images/second.png": png(4, 4),
+            })
+            validate_and_build(source, output)
+            with zipfile.ZipFile(output) as archive:
+                manifest = json.loads(archive.read("layers_manifest.json"))
+            audit = manifest["audit"]
+            self.assertEqual(audit["emptyLayers"], [{"name": "spark", "index": 0, "hierarchy": ["spark"]}])
+            self.assertEqual(audit["duplicateNames"], [{"name": "spark", "indices": [0, 0]}])
+            self.assertEqual(len(audit["boundsOverlaps"]), 1)
+            self.assertEqual(audit["boundsOverlaps"][0]["intersectionArea"], 4)
+
     def test_rejects_zip_path_traversal(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "input.zip"
