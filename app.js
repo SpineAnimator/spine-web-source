@@ -403,6 +403,8 @@
       $('source-mode').textContent = 'PSD2JSON';
       $('source-name').textContent = source.sourceName || $('file').files[0]?.name || 'PSD2JSON';
       $('source-bytes').textContent = (source.loadedBytes || 0).toLocaleString('en-US');
+      $('source-notes').textContent = 'Preview reconstructed from PSD2JSON layer PNGs. PSD2JSON does not include an independent merged Photoshop image, so pixel-for-pixel composition parity is not verified.';
+      $('source-notes').hidden = false;
       const preview = $('preview');
       preview.width = source.width; preview.height = source.height;
       preview.getContext('2d').drawImage(source.composite, 0, 0);
@@ -410,8 +412,8 @@
       const request = JSON.stringify({ canvas: { width: source.width, height: source.height },
         image: source.composite.toDataURL('image/png'),
         layers: source.layers, description: motion,
-        instructions: 'Preserve original draw order and all source layer pixels. Keep frame-zero setup pose. This MUST be a genuinely animated Spine scene, never static keys: author real translate/rotate/scale/shear or mesh-deform timelines with at least two different numeric poses at distinct timestamps in every requested motion clip. Include anticipation, action, follow-through, settle and return where appropriate. Do not emit duplicate keys or empty animations. Verify evaluated poses differ over time while frame zero matches the source. Do not fake 360-degree depth. If returning visual analysis, analysis.subject MUST be an object with a non-empty kind string and finite confidence from 0 to 1; use kind unclassified and confidence 0 when semantics are uncertain. analysis.parts MUST be an array; every part needs id, kind, confidence, layerIds and chains arrays. Every chain must have at least two finite in-bounds points. Every part MUST include motionRole: primary|secondary|effects|ui|static. Assign every visible source layer exactly once; classify only unrelated background as static. Every non-static part layer MUST have a changing numeric track. Opacity key values MUST be normalized fractions from 0 to 1; never use percentages or 0..255 values. For WIN/reward/success/celebration, include an animated primary reveal, animated effects, and at least three distinct moving source layers. Never return subject as a plain string.' });
-      if (request.length > 19 * 1024 * 1024) throw Error('PSD exceeds cloud planning limit');
+        instructions: 'Preserve original draw order and all source layer pixels. Keep frame-zero setup pose. This MUST be a genuinely animated Spine scene, never static keys: author real translate/rotate/scale/shear or mesh-deform timelines with at least two different numeric poses at distinct timestamps in every requested motion clip. Include anticipation, action, follow-through, settle and return where appropriate. Do not emit duplicate keys or empty animations. Verify evaluated poses differ over time while frame zero matches the assembled PSD2JSON layer preview; do not claim independent Photoshop composite parity. Do not fake 360-degree depth. If returning visual analysis, analysis.subject MUST be an object with a non-empty kind string and finite confidence from 0 to 1; use kind unclassified and confidence 0 when semantics are uncertain. analysis.parts MUST be an array; every part needs id, kind, confidence, layerIds and chains arrays. Every chain must have at least two finite in-bounds points. Every part MUST include motionRole: primary|secondary|effects|ui|static. Assign every visible source layer exactly once; classify only unrelated background as static. Every non-static part layer MUST have a changing numeric track. Opacity key values MUST be normalized fractions from 0 to 1; never use percentages or 0..255 values. For WIN/reward/success/celebration, include an animated primary reveal, animated effects, and at least three distinct moving source layers. Never return subject as a plain string.' });
+      if (request.length > 19 * 1024 * 1024) throw Error('PSD2JSON package exceeds cloud planning limit');
       stage = 'AI planning';
       message('Cloud animation in progress…');
       let plan;
@@ -454,7 +456,7 @@
   $('file').addEventListener('change', clearDownload);
   $('prompt').addEventListener('input', clearDownload);
 
-  // Conversation layer: preserves the existing PSD/Spine execution path.
+  // Conversation layer: preserves the existing PSD2JSON/Spine execution path.
   const chatHistory = $('chat-history');
   const chatWelcome = $('chat-welcome');
   let chatStatusBubble = null;
