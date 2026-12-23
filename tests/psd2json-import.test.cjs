@@ -41,6 +41,13 @@ test('rejects non-normal Photoshop blend modes instead of silently changing appe
   }), /Unsupported Photoshop blend mode/);
 });
 
+test('rejects unsupported group blend modes rather than silently changing group appearance', () => {
+  assert.throws(() => validateDocument({
+    size: [100, 100], options: { flattenOpacity: true },
+    layers: [{ name: 'FX', index: 0, set: true, blendMode: 'multiply', layers: [layer()] }]
+  }), /Unsupported Photoshop blend mode on PSD2JSON group/);
+});
+
 test('requires PSD2JSON to bake opacity into the PNG assets', () => {
   assert.throws(() => validateDocument({
     size: [100, 100], options: { flattenOpacity: false },
