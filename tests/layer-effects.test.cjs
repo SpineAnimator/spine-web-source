@@ -59,7 +59,7 @@ test('rasterizes a drop shadow into an expanded canvas and reports its negative 
   assert.deepEqual(result.unsupported,[]);
 });
 
-test('layer opacity scales alpha only and enforces Photoshop's 0..255 opacity byte range',()=>{
+test("layer opacity scales alpha only and enforces Photoshop 0..255 opacity byte range",()=>{
   const input=new Uint8ClampedArray([120,80,40,255,20,40,60,128]);
   assert.deepEqual(Array.from(applyLayerOpacity(input,2,1,128)),[120,80,40,128,20,40,60,64]);
   assert.throws(()=>applyLayerOpacity(input,2,1,256),/0..255/);
