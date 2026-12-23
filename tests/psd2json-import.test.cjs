@@ -94,3 +94,55 @@ test('generates unique stable layer IDs for repeated Photoshop layer names', () 
   assert.equal(makeUniqueId('shine', 1, used), 'shine_1');
   assert.equal(makeUniqueId('shine', 2, used), 'shine_2');
 });
+
+test('imports a JSON plus PNG file selection into the expected layer and preview model', async () => {
+  const previous = { FileReader: global.FileReader, Image: global.Image, document: global.document };
+  const draws = [];
+  class Reader {
+    readAsDataURL() {
+      this.result = 'data:image/png;base64,AA==';
+      queueMicrotask(() => this.onload());
+    }
+  }
+  class MockImage {
+    set src(value) {
+      this._src = value;
+      this.naturalWidth = 2;
+      this.naturalHeight = 3;
+      queueMicrotask(() => this.onload());
+    }
+  }
+  const context = { drawImage: (...args) => draws.push(args) };
+  global.FileReader = Reader;
+  global.Image = MockImage;
+  global.document = { createElement: () => ({
+    width: 0, height: 0, getContext: () => context
+  }) };
+  try {
+    const png = new Uint8Array(24);
+    png.set([137, 80, 78, 71, 13, 10, 26, 10], 0);
+    const view = new DataView(png.buffer);
+    view.setUint32(8, 13, false);
+    png.set([73, 72, 68, 82], 12);
+    view.setUint32(16, 2, false);
+    view.setUint32(20, 3, false);
+    const metadata = {
+      name: 'sample.psd', size: [100, 80], options: { flattenOpacity: true },
+      layers: [layer({ bounds: [4, 5, 6, 8] })]
+    };
+    const jsonFile = new File([JSON.stringify(metadata)], 'sample.json', { type: 'application/json' });
+    const pngFile = new File([png], 'spark.png', { type: 'image/png' });
+    const result = await require('../psd2json-import.js').importFiles([jsonFile, pngFile]);
+    assert.equal(result.width, 100);
+    assert.equal(result.height, 80);
+    assert.equal(result.sourceName, 'sample.psd');
+    assert.equal(result.layers.length, 1);
+    assert.equal(result.layers[0].id, 'spark');
+    assert.deepEqual(result.layers[0].bounds, { x: 4, y: 5, width: 2, height: 3 });
+    assert.equal(draws.length, 1);
+  } finally {
+    global.FileReader = previous.FileReader;
+    global.Image = previous.Image;
+    global.document = previous.document;
+  }
+});
