@@ -89,6 +89,23 @@
     throw new Error('PSD2JSON PNG is missing: ' + path + '. Select the JSON and all exported PNG files together.');
   }
 
+  async function readPngDimensions(file) {
+    if (!file || typeof file.slice !== 'function') throw new Error('PSD2JSON image file is unreadable.');
+    const bytes = await file.slice(0, 24).arrayBuffer();
+    if (bytes.byteLength !== 24) throw new Error('PSD2JSON layer image is truncated: ' + file.name);
+    const view = new DataView(bytes);
+    const signature = [137, 80, 78, 71, 13, 10, 26, 10];
+    for (let i = 0; i < signature.length; i++)
+      if (view.getUint8(i) !== signature[i]) throw new Error('PSD2JSON layer asset is not a valid PNG: ' + file.name);
+    if (view.getUint32(8, false) !== 13 ||
+        String.fromCharCode(view.getUint8(12), view.getUint8(13), view.getUint8(14), view.getUint8(15)) !== 'IHDR')
+      throw new Error('PSD2JSON PNG header is invalid: ' + file.name);
+    const width = view.getUint32(16, false), height = view.getUint32(20, false);
+    if (!width || !height || width * height > MAX_DOCUMENT_PIXELS)
+      throw new Error('PSD2JSON PNG dimensions are invalid: ' + file.name);
+    return { width, height };
+  }
+
   function dataURL(file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -125,10 +142,13 @@
     for (const item of parsedDocument.layers) {
       const file = findImage(files, item.path);
       if (!/\.png$/i.test(file.name || item.path)) throw new Error('PSD2JSON layer image must be PNG: ' + item.path);
+      const pngSize = await readPngDimensions(file);
       const url = await dataURL(file);
       const image = await loadImage(url, item.path);
       const expectedWidth = Math.round(item.bounds.width);
       const expectedHeight = Math.round(item.bounds.height);
+      if (pngSize.width !== image.naturalWidth || pngSize.height !== image.naturalHeight)
+        throw new Error('PSD2JSON PNG header dimensions do not match decoded image: ' + item.path);
       if (Math.abs(image.naturalWidth - expectedWidth) > 1 || Math.abs(image.naturalHeight - expectedHeight) > 1)
         throw new Error('PSD2JSON bounds do not match PNG dimensions for "' + item.name + '". Re-export the package without resizing layer images.');
       context.drawImage(image, item.bounds.x, item.bounds.y);
@@ -152,7 +172,7 @@
     };
   }
 
-  const api = { safePath, flattenLayers, validateDocument, importFiles };
+  const api = { safePath, flattenLayers, validateDocument, readPngDimensions, importFiles };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.SpinePSD2JSON = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
