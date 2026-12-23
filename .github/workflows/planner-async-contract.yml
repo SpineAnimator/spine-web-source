@@ -6,6 +6,7 @@ on:
       - 'fix/public-planner-async-jobs-*'
       - 'fix/sa-ai-motion-coverage-*'
       - 'fix/psd-composition-fidelity-*'
+      - 'fix/psd2json-source-upload-*'
       - 'feat/psd-gradient-solidfill-rasterizer'
     paths:
       - 'planner-client.js'
