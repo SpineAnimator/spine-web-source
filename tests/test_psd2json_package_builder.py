@@ -9,9 +9,13 @@ from tools.build_psd2json_package import validate_and_build
 
 
 def png(width=2, height=3):
-    # Minimal PNG signature + IHDR; the validator intentionally checks header structure.
-    return (b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" +
-            struct.pack(">II", width, height) + b"\x08\x06\x00\x00\x00")
+    def chunk(kind, data):
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xffffffff)
+    rows = b"".join(b"\\x00" + b"\\x00\\x00\\x00\\xff" * width for _ in range(height))
+    return (b"\\x89PNG\\r\\n\\x1a\\n" +
+            chunk(b"IHDR", struct.pack(">II", width, height) + b"\\x08\\x06\\x00\\x00\\x00") +
+            chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
 
 
 def layer(path="images/spark.png", bounds=None, **extra):
@@ -81,6 +85,15 @@ class PackageBuilderTests(unittest.TestCase):
             make_archive(source, metadata={"size": [100, 80],
                 "options": {"flattenOpacity": False}, "layers": [layer()]})
             with self.assertRaisesRegex(ValueError, "flattenOpacity"):
+                validate_and_build(source, output)
+
+    def test_rejects_truncated_png_after_valid_ihdr(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "input.zip"
+            output = Path(directory) / "output.zip"
+            truncated = png()[:33]
+            make_archive(source, entries={"images/spark.png": truncated})
+            with self.assertRaisesRegex(ValueError, "PNG"):
                 validate_and_build(source, output)
 
     def test_rejects_png_dimensions_that_disagree_with_layer_bounds(self):
