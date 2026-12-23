@@ -9,6 +9,9 @@ on:
       - 'app.js'
       - 'index.html'
       - 'tests/psd2json-import.test.cjs'
+      - 'tests/source-composition.test.cjs'
+      - 'tests/layer-effects.test.cjs'
+      - 'tests/animation-coverage.test.cjs'
       - '.github/workflows/psd2json-import-tests.yml'
   pull_request:
     branches: [main]
@@ -36,7 +39,7 @@ jobs:
           node --check app.js
           node --check psd2json-import.js
       - name: Run PSD2JSON import contract tests
-        run: node --test tests/psd2json-import.test.cjs
+        run: node --test tests/psd2json-import.test.cjs tests/source-composition.test.cjs tests/layer-effects.test.cjs tests/animation-coverage.test.cjs
       - name: Ensure ag-psd is absent from the public import path
         run: |
           if grep -nEi 'ag-psd|agPsd|readPsd' app.js index.html psd2json-import.js; then
