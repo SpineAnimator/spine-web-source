@@ -162,20 +162,32 @@ def png_alpha_stats(data: bytes, name: str) -> dict:
         offset += length + 12
     if color_type != 6 or bit_depth != 8 or interlace != 0:
         return {"available": False, "reason": "requires non-interlaced 8-bit RGBA PNG"}
+
+    stride = width * 4
+    expected = height * (stride + 1)
     try:
-        raw = zlib.decompress(bytes(compressed))
+        decoder = zlib.decompressobj()
+        raw = decoder.decompress(bytes(compressed), expected + 1)
     except zlib.error as error:
         raise ValueError(f"PNG image data cannot be decompressed: {name}") from error
-    stride = width * 4
-    if len(raw) != height * (stride + 1):
+    if len(raw) > expected or decoder.unconsumed_tail:
+        raise ValueError(f"PNG decompressed data exceeds expected scanline size: {name}")
+    if not decoder.eof or decoder.unused_data:
+        raise ValueError(f"PNG image data stream is truncated or has trailing data: {name}")
+    if len(raw) != expected:
         raise ValueError(f"PNG decoded pixel data has an invalid length: {name}")
+
     previous = bytearray(stride)
-    alphas = []
     cursor = 0
+    transparent = translucent = opaque = 0
+    min_alpha = 255
+    max_alpha = 0
+
     def paeth(a, b, c):
         p = a + b - c
         pa, pb, pc = abs(p-a), abs(p-b), abs(p-c)
         return a if pa <= pb and pa <= pc else (b if pb <= pc else c)
+
     for _ in range(height):
         filt = raw[cursor]
         cursor += 1
@@ -190,14 +202,20 @@ def png_alpha_stats(data: bytes, name: str) -> dict:
             predictor = (0 if filt == 0 else left if filt == 1 else above if filt == 2
                          else (left + above)//2 if filt == 3 else paeth(left, above, upper_left))
             scan[i] = (scan[i] + predictor) & 255
-        alphas.extend(scan[3::4])
+        for alpha in scan[3::4]:
+            if alpha == 0:
+                transparent += 1
+            elif alpha == 255:
+                opaque += 1
+            else:
+                translucent += 1
+            min_alpha = min(min_alpha, alpha)
+            max_alpha = max(max_alpha, alpha)
         previous = scan
-    transparent = sum(a == 0 for a in alphas)
-    opaque = sum(a == 255 for a in alphas)
-    total = len(alphas)
-    return {"totalPixels": total, "transparentPixels": transparent,
-            "translucentPixels": total-transparent-opaque, "opaquePixels": opaque,
-            "minAlpha": min(alphas), "maxAlpha": max(alphas)}
+
+    return {"totalPixels": width * height, "transparentPixels": transparent,
+            "translucentPixels": translucent, "opaquePixels": opaque,
+            "minAlpha": min_alpha, "maxAlpha": max_alpha}
 
 
 def classify_layer_role(name: str) -> str:
