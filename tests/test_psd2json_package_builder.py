@@ -53,7 +53,7 @@ class PackageBuilderTests(unittest.TestCase):
                 self.assertEqual(manifest["layers"][0]["bounds"],
                                  {"x": 4, "y": 5, "width": 2, "height": 3})
                 item = manifest["layers"][0]
-                self.assertEqual(item["role"], "unclassified")
+                self.assertEqual(item["role"], "effect")
                 self.assertEqual(item["links"], [])
                 self.assertEqual(item["alphaStats"], {
                     "totalPixels": 6, "transparentPixels": 0,
