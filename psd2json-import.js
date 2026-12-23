@@ -112,14 +112,14 @@
     let metadata;
     try { metadata = JSON.parse(await jsonFile.text()); }
     catch (_) { throw new Error('PSD2JSON metadata is not valid JSON: ' + jsonName); }
-    const document = validateDocument(metadata);
+    const parsedDocument = validateDocument(metadata);
     const canvas = document.createElement('canvas');
-    canvas.width = document.width;
-    canvas.height = document.height;
+    canvas.width = parsedDocument.width;
+    canvas.height = parsedDocument.height;
     const context = canvas.getContext('2d', { alpha: true, willReadFrequently: true });
     if (!context) throw new Error('Browser could not create the PSD2JSON preview canvas.');
     const outputLayers = [];
-    for (const item of document.layers) {
+    for (const item of parsedDocument.layers) {
       const file = findImage(files, item.path);
       if (!/\.png$/i.test(file.name || item.path)) throw new Error('PSD2JSON layer image must be PNG: ' + item.path);
       const url = await dataURL(file);
@@ -138,8 +138,8 @@
       });
     }
     return {
-      width: document.width,
-      height: document.height,
+      width: parsedDocument.width,
+      height: parsedDocument.height,
       composite: canvas,
       layers: outputLayers,
       sourceName: metadata.name || jsonName,
