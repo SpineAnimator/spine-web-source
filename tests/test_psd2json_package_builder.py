@@ -86,8 +86,8 @@ class PackageBuilderTests(unittest.TestCase):
             source = Path(directory) / "input.zip"
             output = Path(directory) / "output.zip"
             first = layer(path="images/first.png", bounds=[0, 0, 4, 4])
-            second = layer(path="images/second.png", bounds=[2, 2, 6, 6])
-            empty = layer(path="images/unused.png", bounds=[0, 0, 1, 1], empty=True)
+            second = layer(path="images/second.png", bounds=[2, 2, 6, 6], index=1)
+            empty = layer(path="images/unused.png", bounds=[0, 0, 1, 1], empty=True, index=2)
             metadata = {"name": "audit.psd", "size": [20, 20],
                         "options": {"flattenOpacity": True},
                         "layers": [first, second, empty]}
@@ -99,8 +99,8 @@ class PackageBuilderTests(unittest.TestCase):
             with zipfile.ZipFile(output) as archive:
                 manifest = json.loads(archive.read("layers_manifest.json"))
             audit = manifest["audit"]
-            self.assertEqual(audit["emptyLayers"], [{"name": "spark", "index": 0, "hierarchy": ["spark"]}])
-            self.assertEqual(audit["duplicateNames"], [{"name": "spark", "indices": [0, 0]}])
+            self.assertEqual(audit["emptyLayers"], [{"name": "spark", "index": 2, "hierarchy": ["spark"]}])
+            self.assertEqual(audit["duplicateNames"], [{"name": "spark", "indices": [0, 1]}])
             self.assertEqual(len(audit["boundsOverlaps"]), 1)
             self.assertEqual(audit["boundsOverlaps"][0]["intersectionArea"], 4)
 
