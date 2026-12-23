@@ -80,7 +80,7 @@ def flatten_layers(layers: object, output: list, parents: list[str] | None = Non
 
 
 def png_dimensions(data: bytes, name: str) -> tuple[int, int]:
-    signature = b"\\x89PNG\\r\\n\\x1a\\n"
+    signature = b"\x89PNG\r\n\x1a\n"
     if len(data) < 8 or data[:8] != signature:
         raise ValueError(f"Layer asset is not a valid PNG: {name}")
     offset = 8
