@@ -2,7 +2,6 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(({ create: 'generate', file: 'source-file', preview: 'source-preview' })[id] || id);
-  const STUDIO = 'https://spine-studio.spine-animator-f8692224.workers.dev';
   const EXPORTER = 'https://spine-generator.spine-animator-f8692224.workers.dev';
   let downloadURL = null;
   const LIMIT = 180 * 1024 * 1024;
