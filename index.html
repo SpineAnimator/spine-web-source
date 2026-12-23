@@ -4,17 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#0a0a0c">
-  <meta name="description" content="Turn layered PSD or PSD2JSON artwork into Spine 4.3 animations. Describe the motion, generate a project ZIP, and validate the result in Spine Editor.">
+  <meta name="description" content="Turn PSD2JSON layer exports into Spine 4.3 animations. Describe the motion, generate a project ZIP, and validate the result in Spine Editor.">
   <meta name="robots" content="index,follow,max-image-preview:large">
   <link rel="canonical" href="https://spineanimator.github.io/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Spine Animator">
   <meta property="og:title" content="Spine Animator — PSD to Spine 4.3 Animation">
-  <meta property="og:description" content="Turn layered PSD or PSD2JSON artwork into Spine 4.3 animations. Describe the motion, generate a project ZIP, and validate the result in Spine Editor.">
+  <meta property="og:description" content="Turn PSD2JSON layer exports into Spine 4.3 animations. Describe the motion, generate a project ZIP, and validate the result in Spine Editor.">
   <meta property="og:url" content="https://spineanimator.github.io/">
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="Spine Animator — PSD to Spine 4.3 Animation">
-  <meta name="twitter:description" content="Turn layered PSD or PSD2JSON artwork into Spine 4.3 animations. Describe the motion, generate a project ZIP, and validate the result in Spine Editor.">
+  <meta name="twitter:description" content="Turn PSD2JSON layer exports into Spine 4.3 animations. Describe the motion, generate a project ZIP, and validate the result in Spine Editor.">
   <meta name="spine-archive-api" content="https://spine-archive.leopolds2010.workers.dev">
   <script type="application/ld+json">
   {
@@ -22,12 +22,12 @@
     "@type": "WebApplication",
     "name": "Spine Animator",
     "url": "https://spineanimator.github.io/",
-    "description": "Turn layered PSD or PSD2JSON artwork into Spine 4.3 animations. Describe the motion, generate a project ZIP, and validate the result in Spine Editor.",
+    "description": "Turn PSD2JSON layer exports into Spine 4.3 animations. Describe the motion, generate a project ZIP, and validate the result in Spine Editor.",
     "applicationCategory": "MultimediaApplication",
     "operatingSystem": "Web browser",
     "browserRequirements": "Requires JavaScript and a modern browser",
     "featureList": [
-      "Layered PSD artwork input",
+      "PSD2JSON JSON metadata and PNG layer package input",
       "Natural-language animation instructions",
       "Spine 4.3 project ZIP export"
     ]
@@ -830,7 +830,7 @@ body.is-generating .chat-main .card-motion { position: static; }
 .chat-main .chat-attachment-row { min-width: 0; }
 .chat-main .url-row.chat-source-actions {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 88px 88px;
+  grid-template-columns: minmax(0, 1fr) 88px;
   align-items: stretch;
   gap: 8px;
   width: 100%;
@@ -874,7 +874,7 @@ body.is-generating .chat-main .card-motion { position: static; }
 .chat-main .chat-actions { margin-top: 8px; }
 @media (max-width: 640px) {
   .chat-main .url-row.chat-source-actions {
-    grid-template-columns: minmax(0, 1fr) 80px 80px;
+    grid-template-columns: minmax(0, 1fr) 80px;
     gap: 6px;
   }
   .chat-main .chat-source-actions .compact-file,
@@ -892,8 +892,9 @@ body.is-generating .chat-main .card-motion { position: static; }
   .chat-actions #download { flex: 1 1 100%; text-align: center; }
 }
 </style>
-  <script defer src="https://cdn.jsdelivr.net/npm/ag-psd@14.5.2/dist/bundle.js"></script>
+  
 
+  <script defer src="./psd2json-import.js?v=1.0.0"></script>
   <script defer src="./planner-client.js?v=1.0.0"></script>
   <script defer src="./animation-coverage.js?v=1.0.0"></script>
   <script defer src="./source-composition.js?v=1.0.0"></script>
@@ -948,9 +949,9 @@ body.is-generating .chat-main .card-motion { position: static; }
         </div>
         <div class="chat-attachment-row">
           <div class="url-row chat-source-actions" role="group" aria-label="Animation source and generation">
-            <input id="source-url" type="url" inputmode="url" aria-label="PSD link" placeholder="Paste link" autocomplete="off" spellcheck="false">
-            <label for="source-file" id="file-drop" class="button button-secondary compact-file" tabindex="0" role="button" aria-label="Add layered PSD or PSD2JSON JSON package">
-              <span>Add source</span><input id="source-file" type="file" accept=".psd,.json,image/vnd.adobe.photoshop,application/json"><span id="file-name" hidden></span>
+            
+            <label for="source-file" id="file-drop" class="button button-secondary compact-file" tabindex="0" role="button" aria-label="Add PSD2JSON JSON and PNG layer files">
+              <span>Add source</span><input id="source-file" type="file" accept=".json,.png,application/json,image/png" multiple><span id="file-name" hidden></span>
             </label>
             <button id="generate" type="button" class="button button-primary chat-generate" aria-label="Animate and generate Spine project" title="Generate animation"><span>Animate</span><kbd>Ctrl+Enter</kbd></button>
           </div>
