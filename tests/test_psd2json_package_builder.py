@@ -104,6 +104,24 @@ class PackageBuilderTests(unittest.TestCase):
             self.assertEqual(len(audit["boundsOverlaps"]), 1)
             self.assertEqual(audit["boundsOverlaps"][0]["intersectionArea"], 4)
 
+    def test_rejects_png_inflation_beyond_expected_scanline_size(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "input.zip"
+            output = Path(directory) / "output.zip"
+            def chunk(kind, data):
+                body = kind + data
+                return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xffffffff)
+            oversized_raw = b"\\x00" + (b"\\x00" * (2 * 4)) + (b"X" * 100_000)
+            oversized_png = (b"\\x89PNG\\r\\n\\x1a\\n" +
+                chunk(b"IHDR", struct.pack(">II", 2, 1) + b"\\x08\\x06\\x00\\x00\\x00") +
+                chunk(b"IDAT", zlib.compress(oversized_raw)) + chunk(b"IEND", b""))
+            metadata = {"name": "oversized.png.psd", "size": [20, 20],
+                "options": {"flattenOpacity": True},
+                "layers": [layer(bounds=[0, 0, 2, 1])]}
+            make_archive(source, metadata=metadata, entries={"images/spark.png": oversized_png})
+            with self.assertRaisesRegex(ValueError, "exceeds expected"):
+                validate_and_build(source, output)
+
     def test_rejects_zip_path_traversal(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "input.zip"
