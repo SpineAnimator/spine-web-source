@@ -36,10 +36,11 @@ def safe_path(value: object) -> str:
     return decoded
 
 
-def flatten_layers(layers: object, output: list, parents: list[str] | None = None) -> None:
+def flatten_layers(layers: object, output: list, parents: list[str] | None = None, audit: dict | None = None) -> None:
     if not isinstance(layers, list):
         raise ValueError("PSD2JSON layers must be an array")
     parents = parents or []
+    audit = audit if audit is not None else {"emptyLayers": []}
     for layer in layers:
         if not isinstance(layer, dict) or not isinstance(layer.get("name"), str):
             raise ValueError("PSD2JSON contains invalid layer metadata")
@@ -50,9 +51,11 @@ def flatten_layers(layers: object, output: list, parents: list[str] | None = Non
             mode = str(layer.get("blendMode", "")).lower()
             if mode not in ("normal", "pass through", "pass-through", "passthrough"):
                 raise ValueError(f"Unsupported group blend mode on {layer['name']}: {mode}")
-            flatten_layers(layer.get("layers"), output, parents + [layer["name"]])
+            flatten_layers(layer.get("layers"), output, parents + [layer["name"]], audit)
             continue
         if layer.get("empty") is True:
+            audit["emptyLayers"].append({"name": layer["name"], "index": layer["index"],
+                                          "hierarchy": parents + [layer["name"]]})
             continue
         if layer.get("empty") is not False:
             raise ValueError(f"PSD2JSON layer has invalid empty-state metadata: {layer['name']}")
@@ -248,7 +251,8 @@ def validate_and_build(source: Path, output: Path) -> dict:
         if not isinstance(metadata.get("options"), dict) or metadata["options"].get("flattenOpacity") is not True:
             raise ValueError("Re-export from PSD2JSON with flattenOpacity=true")
         layers = []
-        flatten_layers(metadata.get("layers"), layers)
+        audit = {"emptyLayers": []}
+        flatten_layers(metadata.get("layers"), layers, audit=audit)
         if not layers:
             raise ValueError("PSD2JSON contains no non-empty visible raster layers")
         for item in layers:
@@ -262,6 +266,28 @@ def validate_and_build(source: Path, output: Path) -> dict:
             if abs(png_width - expected_width) > 1 or abs(png_height - expected_height) > 1:
                 raise ValueError(f"PSD2JSON bounds do not match PNG dimensions for {item['name']}: {path}")
             item["alphaStats"] = png_alpha_stats(data, path)
+        by_name = {}
+        for item in layers:
+            by_name.setdefault(item["name"], []).append(item["index"])
+        duplicate_names = [
+            {"name": name, "indices": sorted(indices)}
+            for name, indices in sorted(by_name.items()) if len(indices) > 1
+        ]
+        bounds_overlaps = []
+        for position, first in enumerate(layers):
+            a = first["bounds"]
+            for second in layers[position + 1:]:
+                b = second["bounds"]
+                overlap_width = max(0, min(a["x"] + a["width"], b["x"] + b["width"]) - max(a["x"], b["x"]))
+                overlap_height = max(0, min(a["y"] + a["height"], b["y"] + b["height"]) - max(a["y"], b["y"]))
+                area = overlap_width * overlap_height
+                if area > 0:
+                    bounds_overlaps.append({
+                        "first": {"name": first["name"], "index": first["index"]},
+                        "second": {"name": second["name"], "index": second["index"]},
+                        "intersectionArea": area,
+                        "basis": "layer-bounds-only",
+                    })
         manifest = {
             "source": metadata.get("name") or json_name,
             "format": "PSD2JSON",
@@ -269,6 +295,11 @@ def validate_and_build(source: Path, output: Path) -> dict:
             "canvas": {"width": width, "height": height},
             "layerCount": len(layers),
             "layers": layers,
+            "audit": {
+                "emptyLayers": audit["emptyLayers"],
+                "duplicateNames": duplicate_names,
+                "boundsOverlaps": bounds_overlaps,
+            },
         }
         output.parent.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as result:
