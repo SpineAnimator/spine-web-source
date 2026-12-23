@@ -19,7 +19,7 @@
   function isPassThrough(mode) { return ['pass through', 'pass-through', 'passthrough'].includes(String(mode || '').toLowerCase()); }
 
   function makeUniqueId(name, index, used) {
-    const base = String(name || 'layer_' + index).replace(/[^\\w.-]/g, '_').slice(0, 70) || 'layer_' + index;
+    const base = String(name || 'layer_' + index).replace(/[^\w.-]/g, '_').slice(0, 70) || 'layer_' + index;
     let id = base, suffix = 1;
     while (used.has(id)) id = base + '_' + suffix++;
     used.add(id);
@@ -149,6 +149,7 @@
     const context = canvas.getContext('2d', { alpha: true, willReadFrequently: true });
     if (!context) throw new Error('Browser could not create the PSD2JSON preview canvas.');
     const outputLayers = [];
+    const usedIds = new Set();
     for (const item of parsedDocument.layers) {
       const file = findImage(files, item.path);
       if (!/\.png$/i.test(file.name || item.path)) throw new Error('PSD2JSON layer image must be PNG: ' + item.path);
@@ -163,7 +164,7 @@
         throw new Error('PSD2JSON bounds do not match PNG dimensions for "' + item.name + '". Re-export the package without resizing layer images.');
       context.drawImage(image, item.bounds.x, item.bounds.y);
       outputLayers.push({
-        id: item.name.replace(/[^\w.-]/g, '_').slice(0, 70) || 'layer_' + item.index,
+        id: makeUniqueId(item.name, item.index, usedIds),
         image: url,
         bounds: item.bounds,
         name: item.name,
