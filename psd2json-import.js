@@ -23,6 +23,9 @@
           !Number.isInteger(layer.index) || layer.index < 0 || typeof layer.set !== 'boolean')
         throw new Error('PSD2JSON contains invalid layer metadata.');
       if (layer.set) {
+        const groupMode = String(layer.blendMode || '').toLowerCase();
+        if (!['normal', 'pass through'].includes(groupMode))
+          throw new Error('Unsupported Photoshop blend mode on PSD2JSON group "' + layer.name + '": ' + layer.blendMode + '. Merge/rasterize this group in Photoshop before export.');
         if (!Array.isArray(layer.layers)) throw new Error('PSD2JSON group is missing its child layers: ' + layer.name);
         flattenLayers(layer.layers, output, pathNames.concat(layer.name));
         continue;
@@ -144,6 +147,7 @@
       layers: outputLayers,
       sourceName: metadata.name || jsonName,
       sourceFormat: 'PSD2JSON',
+      compositionVerified: false,
       loadedBytes: Array.from(files.values()).reduce((sum, file) => sum + file.size, 0)
     };
   }
