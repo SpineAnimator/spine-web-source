@@ -52,6 +52,14 @@ class PackageBuilderTests(unittest.TestCase):
                 self.assertEqual(manifest["canvas"], {"width": 100, "height": 80})
                 self.assertEqual(manifest["layers"][0]["bounds"],
                                  {"x": 4, "y": 5, "width": 2, "height": 3})
+                item = manifest["layers"][0]
+                self.assertEqual(item["role"], "unclassified")
+                self.assertEqual(item["links"], [])
+                self.assertEqual(item["alphaStats"], {
+                    "totalPixels": 6, "transparentPixels": 0,
+                    "translucentPixels": 0, "opaquePixels": 6,
+                    "minAlpha": 255, "maxAlpha": 255,
+                })
 
     def test_rejects_zip_path_traversal(self):
         with tempfile.TemporaryDirectory() as directory:
