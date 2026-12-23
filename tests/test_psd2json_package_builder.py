@@ -3,6 +3,7 @@ import struct
 import tempfile
 import unittest
 import zipfile
+import zlib
 from pathlib import Path
 
 from tools.build_psd2json_package import validate_and_build
@@ -12,9 +13,9 @@ def png(width=2, height=3):
     def chunk(kind, data):
         body = kind + data
         return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xffffffff)
-    rows = b"".join(b"\\x00" + b"\\x00\\x00\\x00\\xff" * width for _ in range(height))
-    return (b"\\x89PNG\\r\\n\\x1a\\n" +
-            chunk(b"IHDR", struct.pack(">II", width, height) + b"\\x08\\x06\\x00\\x00\\x00") +
+    rows = b"".join(b"\x00" + b"\x00\x00\x00\xff" * width for _ in range(height))
+    return (b"\x89PNG\\r\\n\x1a\\n" +
+            chunk(b"IHDR", struct.pack(">II", width, height) + b"\x08\x06\x00\x00\x00") +
             chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
 
 
