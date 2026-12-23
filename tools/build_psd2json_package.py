@@ -10,6 +10,7 @@ import stat
 import struct
 import sys
 import zipfile
+import zlib
 from pathlib import PurePosixPath
 from urllib.parse import unquote
 from pathlib import Path
@@ -79,12 +80,57 @@ def flatten_layers(layers: object, output: list, parents: list[str] | None = Non
 
 
 def png_dimensions(data: bytes, name: str) -> tuple[int, int]:
-    if len(data) < 24 or data[:8] != b"\x89PNG\r\n\x1a\n":
+    signature = b"\\x89PNG\\r\\n\\x1a\\n"
+    if len(data) < 8 or data[:8] != signature:
         raise ValueError(f"Layer asset is not a valid PNG: {name}")
-    length = struct.unpack(">I", data[8:12])[0]
-    if length != 13 or data[12:16] != b"IHDR":
-        raise ValueError(f"PNG IHDR header is invalid: {name}")
-    width, height = struct.unpack(">II", data[16:24])
+    offset = 8
+    width = height = None
+    saw_idat = False
+    saw_iend = False
+    while offset < len(data):
+        if offset + 12 > len(data):
+            raise ValueError(f"PNG chunk is truncated: {name}")
+        length = struct.unpack(">I", data[offset:offset + 4])[0]
+        kind_start = offset + 4
+        data_start = offset + 8
+        data_end = data_start + length
+        chunk_end = data_end + 4
+        if data_end < data_start or chunk_end > len(data):
+            raise ValueError(f"PNG chunk is truncated: {name}")
+        kind = data[kind_start:data_start]
+        chunk_data = data[data_start:data_end]
+        expected_crc = struct.unpack(">I", data[data_end:chunk_end])[0]
+        actual_crc = zlib.crc32(kind + chunk_data) & 0xffffffff
+        if actual_crc != expected_crc:
+            raise ValueError(f"PNG chunk checksum failed: {name}")
+        if offset == 8 and (kind != b"IHDR" or length != 13):
+            raise ValueError(f"PNG IHDR header is invalid: {name}")
+        if kind == b"IHDR":
+            if width is not None or length != 13:
+                raise ValueError(f"PNG IHDR header is invalid: {name}")
+            width, height = struct.unpack(">II", chunk_data[:8])
+            bit_depth, color_type, compression, filtering, interlace = chunk_data[8:]
+            valid_depths = {0: (1, 2, 4, 8, 16), 2: (8, 16), 3: (1, 2, 4, 8),
+                            4: (8, 16), 6: (8, 16)}
+            if (bit_depth not in valid_depths.get(color_type, ()) or
+                    compression != 0 or filtering != 0 or interlace not in (0, 1)):
+                raise ValueError(f"PNG IHDR parameters are invalid: {name}")
+        elif kind == b"IDAT":
+            if saw_iend:
+                raise ValueError(f"PNG has IDAT after IEND: {name}")
+            saw_idat = True
+        elif kind == b"IEND":
+            if length != 0 or not saw_idat or saw_iend:
+                raise ValueError(f"PNG IEND chunk is invalid: {name}")
+            saw_iend = True
+            if chunk_end != len(data):
+                raise ValueError(f"PNG has trailing data after IEND: {name}")
+            break
+        elif kind and 65 <= kind[0] <= 90:
+            raise ValueError(f"PNG contains an unsupported critical chunk: {name}")
+        offset = chunk_end
+    if width is None or height is None or not saw_idat or not saw_iend:
+        raise ValueError(f"PNG is incomplete: {name}")
     if not width or not height or width * height > MAX_PIXELS:
         raise ValueError(f"PNG dimensions are invalid: {name}")
     return width, height
