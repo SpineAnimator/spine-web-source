@@ -27,7 +27,7 @@ def make_archive(path, metadata=None, entries=None):
                     "options": {"flattenOpacity": True}, "layers": [layer()]}
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("sample.json", json.dumps(metadata))
-        for name, data in (entries or {"images/spark.png": png()}).items():
+        for name, data in ({"images/spark.png": png()} if entries is None else entries).items():
             archive.writestr(name, data)
 
 
