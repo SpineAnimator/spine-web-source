@@ -9,11 +9,15 @@ from pathlib import Path
 from tools.build_psd2json_package import validate_and_build
 
 
-def png(width=2, height=3):
+def png(width=2, height=3, alphas=None):
     def chunk(kind, data):
         body = kind + data
         return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xffffffff)
-    rows = b"".join(b"\x00" + b"\x00\x00\x00\xff" * width for _ in range(height))
+    alphas = alphas or [255] * (width * height)
+    rows = b"".join(
+        b"\x00" + b"".join(bytes((0, 0, 0, alphas[y * width + x])) for x in range(width))
+        for y in range(height)
+    )
     return (b"\x89PNG\r\n\x1a\n" +
             chunk(b"IHDR", struct.pack(">II", width, height) + b"\x08\x06\x00\x00\x00") +
             chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
@@ -60,6 +64,21 @@ class PackageBuilderTests(unittest.TestCase):
                     "translucentPixels": 0, "opaquePixels": 6,
                     "minAlpha": 255, "maxAlpha": 255,
                 })
+
+
+    def test_reports_transparent_translucent_and_opaque_pixel_counts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "input.zip"
+            output = Path(directory) / "output.zip"
+            make_archive(source, entries={"images/spark.png": png(alphas=[0, 128, 255, 0, 128, 255])})
+            validate_and_build(source, output)
+            with zipfile.ZipFile(output) as archive:
+                manifest = json.loads(archive.read("layers_manifest.json"))
+            self.assertEqual(manifest["layers"][0]["alphaStats"], {
+                "totalPixels": 6, "transparentPixels": 2,
+                "translucentPixels": 2, "opaquePixels": 2,
+                "minAlpha": 0, "maxAlpha": 255,
+            })
 
     def test_rejects_zip_path_traversal(self):
         with tempfile.TemporaryDirectory() as directory:
