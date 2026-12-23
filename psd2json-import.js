@@ -16,6 +16,16 @@
     return path;
   }
 
+  function isPassThrough(mode) { return ['pass through', 'pass-through', 'passthrough'].includes(String(mode || '').toLowerCase()); }
+
+  function makeUniqueId(name, index, used) {
+    const base = String(name || 'layer_' + index).replace(/[^\\w.-]/g, '_').slice(0, 70) || 'layer_' + index;
+    let id = base, suffix = 1;
+    while (used.has(id)) id = base + '_' + suffix++;
+    used.add(id);
+    return id;
+  }
+
   function flattenLayers(layers, output, pathNames) {
     if (!Array.isArray(layers)) throw new Error('PSD2JSON layers must be an array.');
     for (const layer of layers) {
@@ -24,7 +34,7 @@
         throw new Error('PSD2JSON contains invalid layer metadata.');
       if (layer.set) {
         const groupMode = String(layer.blendMode || '').toLowerCase();
-        if (!['normal', 'pass through'].includes(groupMode))
+        if (groupMode !== 'normal' && !isPassThrough(groupMode))
           throw new Error('Unsupported Photoshop blend mode on PSD2JSON group "' + layer.name + '": ' + layer.blendMode + '. Merge/rasterize this group in Photoshop before export.');
         if (!Array.isArray(layer.layers)) throw new Error('PSD2JSON group is missing its child layers: ' + layer.name);
         flattenLayers(layer.layers, output, pathNames.concat(layer.name));
@@ -37,7 +47,7 @@
       if (![left, top, right, bottom].every(Number.isFinite) || right <= left || bottom <= top)
         throw new Error('PSD2JSON layer has invalid bounds: ' + layer.name);
       const mode = String(layer.blendMode || '').toLowerCase();
-      if (!['normal', 'pass through'].includes(mode))
+      if (mode !== 'normal')
         throw new Error('Unsupported Photoshop blend mode in PSD2JSON layer "' + layer.name + '": ' + layer.blendMode + '. Rasterize it in Photoshop before export.');
       output.push({
         name: layer.name,
@@ -172,7 +182,7 @@
     };
   }
 
-  const api = { safePath, flattenLayers, validateDocument, readPngDimensions, importFiles };
+  const api = { safePath, flattenLayers, validateDocument, readPngDimensions, makeUniqueId, importFiles };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.SpinePSD2JSON = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
