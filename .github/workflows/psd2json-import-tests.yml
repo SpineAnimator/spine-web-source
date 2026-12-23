@@ -1,0 +1,45 @@
+name: PSD2JSON-only importer tests
+
+on:
+  push:
+    branches:
+      - feat/psd2json-only-import
+    paths:
+      - 'psd2json-import.js'
+      - 'app.js'
+      - 'index.html'
+      - 'tests/psd2json-import.test.cjs'
+      - '.github/workflows/psd2json-import-tests.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'psd2json-import.js'
+      - 'app.js'
+      - 'index.html'
+      - 'tests/psd2json-import.test.cjs'
+      - '.github/workflows/psd2json-import-tests.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  importer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check JavaScript syntax
+        run: |
+          node --check app.js
+          node --check psd2json-import.js
+      - name: Run PSD2JSON import contract tests
+        run: node --test tests/psd2json-import.test.cjs
+      - name: Ensure ag-psd is absent from the public import path
+        run: |
+          if grep -nEi 'ag-psd|agPsd|readPsd' app.js index.html psd2json-import.js; then
+            echo 'Legacy PSD parser reference remains'
+            exit 1
+          fi
