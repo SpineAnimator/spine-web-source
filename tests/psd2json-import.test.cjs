@@ -23,7 +23,7 @@ test('accepts PSD2JSON document metadata and returns canvas dimensions and pixel
 test('preserves nested PSD2JSON group hierarchy while extracting raster leaves', () => {
   const result = validateDocument({
     size: [100, 100], options: { flattenOpacity: true },
-    layers: [{ name: 'UI', index: 0, set: true, layers: [layer({ index: 1, name: 'button' })] }]
+    layers: [{ name: 'UI', index: 0, set: true, blendMode: 'pass through', layers: [layer({ index: 1, name: 'button' })] }]
   });
   assert.deepEqual(result.layers[0].hierarchy, ['UI', 'button']);
 });
