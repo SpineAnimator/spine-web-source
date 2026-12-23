@@ -1,7 +1,7 @@
 /* Public, frontend-only interface. Private 2Spine animation and Linux Spine code is NOT included. */
 (() => {
   'use strict';
-  const $ = id => document.getElementById(({ create: 'generate', file: 'source-file', url: 'source-url', preview: 'source-preview' })[id] || id);
+  const $ = id => document.getElementById(({ create: 'generate', file: 'source-file', preview: 'source-preview' })[id] || id);
   const STUDIO = 'https://spine-studio.spine-animator-f8692224.workers.dev';
   const EXPORTER = 'https://spine-generator.spine-animator-f8692224.workers.dev';
   let downloadURL = null;
