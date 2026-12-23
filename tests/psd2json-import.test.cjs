@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { safePath, flattenLayers, validateDocument } = require('../psd2json-import.js');
+const { safePath, flattenLayers, validateDocument, readPngDimensions } = require('../psd2json-import.js');
 
 const layer = (overrides = {}) => ({
   name: 'spark', index: 0, namePath: ['spark'], indexPath: [0],
@@ -74,4 +74,16 @@ test('skips PSD2JSON empty layers but rejects raster layers with missing bounds'
     size: [100, 100], options: { flattenOpacity: true },
     layers: [layer({ bounds: undefined })]
   }), /missing bounds/);
+});
+
+test('validates PNG signature and IHDR dimensions before decoding layer assets', async () => {
+  const bytes = new Uint8Array(24);
+  bytes.set([137, 80, 78, 71, 13, 10, 26, 10], 0);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(8, 13, false);
+  bytes.set([73, 72, 68, 82], 12);
+  view.setUint32(16, 2, false);
+  view.setUint32(20, 3, false);
+  assert.deepEqual(await readPngDimensions(new Blob([bytes])), { width: 2, height: 3 });
+  await assert.rejects(readPngDimensions(new Blob([new Uint8Array(24)])), /not a valid PNG/);
 });
