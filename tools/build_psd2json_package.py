@@ -74,6 +74,9 @@ def flatten_layers(layers: object, output: list, parents: list[str] | None = Non
             "path": safe_path(layer.get("path")),
             "bounds": {"x": left, "y": top, "width": right-left, "height": bottom-top},
             "hierarchy": parents + [layer["name"]],
+            "role": classify_layer_role(layer["name"]),
+            "links": [],
+            "linksStatus": "not-provided-by-psd2json",
         })
         if len(output) > MAX_LAYERS:
             raise ValueError(f"PSD2JSON package exceeds {MAX_LAYERS} non-empty layers")
@@ -136,6 +139,74 @@ def png_dimensions(data: bytes, name: str) -> tuple[int, int]:
     return width, height
 
 
+
+def png_alpha_stats(data: bytes, name: str) -> dict:
+    """Return exact alpha counts for non-interlaced 8-bit RGBA PNGs."""
+    offset = 8
+    width = height = color_type = bit_depth = interlace = None
+    compressed = bytearray()
+    while offset < len(data):
+        length = struct.unpack(">I", data[offset:offset + 4])[0]
+        kind = data[offset + 4:offset + 8]
+        chunk = data[offset + 8:offset + 8 + length]
+        if kind == b"IHDR":
+            width, height = struct.unpack(">II", chunk[:8])
+            bit_depth, color_type, interlace = chunk[8], chunk[9], chunk[12]
+        elif kind == b"IDAT":
+            compressed.extend(chunk)
+        elif kind == b"IEND":
+            break
+        offset += length + 12
+    if color_type != 6 or bit_depth != 8 or interlace != 0:
+        return {"available": False, "reason": "requires non-interlaced 8-bit RGBA PNG"}
+    try:
+        raw = zlib.decompress(bytes(compressed))
+    except zlib.error as error:
+        raise ValueError(f"PNG image data cannot be decompressed: {name}") from error
+    stride = width * 4
+    if len(raw) != height * (stride + 1):
+        raise ValueError(f"PNG decoded pixel data has an invalid length: {name}")
+    previous = bytearray(stride)
+    alphas = []
+    cursor = 0
+    def paeth(a, b, c):
+        p = a + b - c
+        pa, pb, pc = abs(p-a), abs(p-b), abs(p-c)
+        return a if pa <= pb and pa <= pc else (b if pb <= pc else c)
+    for _ in range(height):
+        filt = raw[cursor]
+        cursor += 1
+        scan = bytearray(raw[cursor:cursor + stride])
+        cursor += stride
+        if filt > 4:
+            raise ValueError(f"PNG uses an invalid scanline filter: {name}")
+        for i in range(stride):
+            left = scan[i-4] if i >= 4 else 0
+            above = previous[i]
+            upper_left = previous[i-4] if i >= 4 else 0
+            predictor = (0 if filt == 0 else left if filt == 1 else above if filt == 2
+                         else (left + above)//2 if filt == 3 else paeth(left, above, upper_left))
+            scan[i] = (scan[i] + predictor) & 255
+        alphas.extend(scan[3::4])
+        previous = scan
+    transparent = sum(a == 0 for a in alphas)
+    opaque = sum(a == 255 for a in alphas)
+    total = len(alphas)
+    return {"totalPixels": total, "transparentPixels": transparent,
+            "translucentPixels": total-transparent-opaque, "opaquePixels": opaque,
+            "minAlpha": min(alphas), "maxAlpha": max(alphas)}
+
+
+def classify_layer_role(name: str) -> str:
+    tokens = set(re.sub(r"[^a-z0-9]+", " ", name.lower()).split())
+    if tokens & {"background", "bg"}: return "background"
+    if tokens & {"button", "btn"}: return "button"
+    if tokens & {"text", "title", "label", "total", "win", "number", "digit"}: return "text"
+    if tokens & {"icon", "logo", "symbol"}: return "icon"
+    if tokens & {"glow", "shine", "spark", "light", "ray", "effect", "star"}: return "effect"
+    return "unclassified"
+
+
 def validate_and_build(source: Path, output: Path) -> dict:
     if source.stat().st_size > MAX_ARCHIVE_BYTES:
         raise ValueError("Input archive exceeds 200 MB")
@@ -190,6 +261,7 @@ def validate_and_build(source: Path, output: Path) -> dict:
             expected_height = round(item["bounds"]["height"])
             if abs(png_width - expected_width) > 1 or abs(png_height - expected_height) > 1:
                 raise ValueError(f"PSD2JSON bounds do not match PNG dimensions for {item['name']}: {path}")
+            item["alphaStats"] = png_alpha_stats(data, path)
         manifest = {
             "source": metadata.get("name") or json_name,
             "format": "PSD2JSON",
