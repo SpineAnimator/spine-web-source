@@ -837,14 +837,7 @@ body.is-generating .chat-main .card-motion { position: static; }
   min-width: 0;
   flex-wrap: nowrap;
 }
-.chat-main .chat-source-actions #source-url {
-  width: 100%;
-  min-width: 0;
-  max-width: 100%;
-  height: 46px;
-  padding: 10px 12px;
-  font-size: 14px;
-}
+
 .chat-main .chat-source-actions .compact-file {
   width: 88px;
   min-width: 88px;
@@ -884,13 +877,7 @@ body.is-generating .chat-main .card-motion { position: static; }
     max-width: 80px;
     font-size: 11px;
   }
-  .chat-main .chat-source-actions #source-url {
-    padding: 9px 8px;
-    font-size: 12px;
-  }
-  .chat-actions { justify-content: stretch; }
-  .chat-actions #download { flex: 1 1 100%; text-align: center; }
-}
+  
 </style>
   
 
@@ -915,8 +902,8 @@ body.is-generating .chat-main .card-motion { position: static; }
   <main class="chat-main">
     <section class="chat-welcome" id="chat-welcome" aria-label="Welcome">
       <div class="chat-mark">SA</div>
-      <h1>Turn layered PSD or PSD2JSON artwork into Spine 4.3 animations</h1>
-      <p>Attach a layered PSD or a PSD2JSON package (.json with embedded PNG layers). Describe the motion and SA will prepare a Spine project.</p>
+      <h1>Turn PSD2JSON layer exports into Spine 4.3 animations</h1>
+      <p>Select one PSD2JSON JSON metadata file and all PNG layer files exported alongside it. Describe the motion and SA will prepare a Spine project.</p>
       <div class="chat-suggestions" aria-label="Example animation prompts">
         <span>Make the character wave naturally</span>
         <span>Create an idle breathing loop</span>
