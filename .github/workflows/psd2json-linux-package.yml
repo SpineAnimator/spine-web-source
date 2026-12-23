@@ -48,12 +48,12 @@ jobs:
           gh release download "$RELEASE_TAG" --pattern 'psd2json-export.zip' --dir incoming
           test -s incoming/psd2json-export.zip
       - name: Validate export and build ZIP
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'release'
         run: |
           python tools/build_psd2json_package.py incoming/psd2json-export.zip total_win_layers.zip
           test -s total_win_layers.zip
       - name: Upload validated package
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'release'
         uses: actions/upload-artifact@v4
         with:
           name: total-win-psd2json-package
