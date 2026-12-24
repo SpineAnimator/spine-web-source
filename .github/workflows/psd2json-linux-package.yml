@@ -16,6 +16,7 @@ on:
       - 'tools/convert_psd_with_psd_tools.py'
       - 'tests/test_psd2json_package_builder.py'
       - 'tests/test_psd_tools_converter.py'
+      - 'tests/test_release_workflow_contract.py'
       - '.github/workflows/psd2json-linux-package.yml'
   push:
     branches: [main]
