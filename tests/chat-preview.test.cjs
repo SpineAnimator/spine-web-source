@@ -60,7 +60,7 @@ test('mounts the first authored Spine animation with its atlas and texture asset
     const dispose = require('../chat-preview.js').mount(container, files, {
       SpinePlayer: class {
         constructor(target, config) {
-          assert.equal(target, host);
+          assert.equal(target, host.id);
           playerConfig = config;
         }
       }
