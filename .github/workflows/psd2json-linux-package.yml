@@ -25,10 +25,11 @@ on:
       - 'tools/convert_psd_with_psd_tools.py'
       - 'tests/test_psd2json_package_builder.py'
       - 'tests/test_psd_tools_converter.py'
+      - 'tests/test_release_workflow_contract.py'
       - '.github/workflows/psd2json-linux-package.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   validate-and-package:
@@ -73,11 +74,18 @@ jobs:
             --expected-source-name total.psd --expected-canvas 1050x677
           python tools/build_psd2json_package.py incoming/psd2json-export.zip total_win_layers.zip
           test -s total_win_layers.zip
+      - name: Publish validated ZIP to the same public Release
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+        run: gh release upload "$RELEASE_TAG" total_win_layers.zip --clobber
       - name: Upload validated package
         if: github.event_name == 'workflow_dispatch' || github.event_name == 'release' || github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
         with:
-          name: total-win-psd2json-package
+          name: psd2json-package-${{ github.event_name }}
           path: total_win_layers.zip
           if-no-files-found: error
           retention-days: 14
