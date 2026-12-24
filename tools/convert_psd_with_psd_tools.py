@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""Convert a conservative subset of PSD files to the repository PSD2JSON ZIP contract.
+
+Only visible, normal-blend, unclipped pixel layers in 8-bit RGB PSDs are exported.
+Unsupported visible layer kinds fail closed instead of silently losing artwork.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import zipfile
+from pathlib import Path
+
+from psd_tools import PSDImage
+from psd_tools.constants import BlendMode, ColorMode
+
+MAX_PIXELS = 25_000_000
+MAX_LAYERS = 250
+
+
+def _blend_name(layer) -> str:
+    value = layer.blend_mode
+    return str(getattr(value, "value", value)).lower().split(".")[-1].replace("_", " ")
+
+
+def convert_psd(source: Path, output: Path) -> dict:
+    if not source.is_file() or source.stat().st_size == 0:
+        raise ValueError("Input PSD is missing or empty")
+    if source.stat().st_size > 200 * 1024 * 1024:
+        raise ValueError("Input PSD exceeds 200 MB")
+
+    psd = PSDImage.open(source, max_alloc_bytes=512 * 1024 * 1024)
+    width, height = int(psd.width), int(psd.height)
+    if width < 1 or height < 1 or width * height > MAX_PIXELS:
+        raise ValueError("PSD canvas is invalid or exceeds 25 megapixels")
+    if psd.color_mode != ColorMode.RGB or psd.depth != 8:
+        raise ValueError("Only 8-bit RGB PSD files are supported")
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    files: dict[str, bytes] = {}
+    counter = 0
+
+    def walk(container) -> list[dict]:
+        nonlocal counter
+        result = []
+        for layer in container:
+            if not layer.is_visible():
+                continue
+            name = str(layer.name or f"Layer {counter}")
+            blend = _blend_name(layer)
+            if layer.is_group():
+                if blend not in ("pass through", "normal"):
+                    raise ValueError(f"Unsupported group blend mode on {name}: {blend}")
+                result.append({
+                    "name": name,
+                    "index": counter,
+                    "set": True,
+                    "empty": False,
+                    "blendMode": blend,
+                    "layers": walk(layer),
+                })
+                counter += 1
+                continue
+
+            if layer.kind != "pixel":
+                raise ValueError(f"Unsupported visible layer kind on {name}: {layer.kind}")
+            if blend != "normal":
+                raise ValueError(f"Unsupported layer blend mode on {name}: {blend}")
+            if getattr(layer, "clipping", False) or layer.has_clip_layers():
+                raise ValueError(f"Clipping layers are not supported safely: {name}")
+
+            bounds = tuple(int(v) for v in layer.bbox)
+            left, top, right, bottom = bounds
+            index = counter
+            counter += 1
+            if right <= left or bottom <= top:
+                result.append({
+                    "name": name, "index": index, "set": False,
+                    "empty": True, "blendMode": "normal",
+                })
+                continue
+
+            image = layer.composite()
+            if image is None:
+                raise ValueError(f"Could not render visible pixel layer: {name}")
+            expected = (right - left, bottom - top)
+            if image.size != expected:
+                raise ValueError(
+                    f"Layer render size mismatch for {name}: "
+                    f"{image.size} != {expected}"
+                )
+            asset_path = f"images/{index:04d}.png"
+            import io
+            buffer = io.BytesIO()
+            image.convert("RGBA").save(buffer, format="PNG", optimize=True)
+            files[asset_path] = buffer.getvalue()
+            result.append({
+                "name": name,
+                "index": index,
+                "set": False,
+                "empty": False,
+                "blendMode": "normal",
+                "path": asset_path,
+                "bounds": [left, top, right, bottom],
+            })
+            if len(files) > MAX_LAYERS:
+                raise ValueError(f"PSD exceeds {MAX_LAYERS} exported pixel layers")
+        return result
+
+    layers = walk(psd)
+    if not files:
+        raise ValueError("PSD contains no visible, non-empty supported pixel layers")
+
+    metadata = {
+        "name": source.name,
+        "size": [width, height],
+        "options": {"flattenOpacity": True},
+        "layers": layers,
+        "converter": {"name": "psd-tools", "mode": "conservative-pixel-layers"},
+    }
+
+    temporary = output.with_suffix(output.suffix + ".tmp")
+    try:
+        with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("psd2json.json", json.dumps(metadata, ensure_ascii=False, indent=2))
+            for name, data in sorted(files.items()):
+                archive.writestr(name, data)
+        temporary.replace(output)
+    except Exception:
+        temporary.unlink(missing_ok=True)
+        raise
+
+    return {
+        "canvas": [width, height],
+        "exportedLayers": len(files),
+        "output": str(output),
+        "compositionVerified": False,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("input", type=Path)
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    try:
+        print(json.dumps(convert_psd(args.input, args.output), ensure_ascii=False))
+    except Exception as error:
+        print(f"PSD conversion failed: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
