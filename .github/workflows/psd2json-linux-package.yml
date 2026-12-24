@@ -46,6 +46,7 @@ jobs:
         run: |
           python -m unittest discover -s tests -p 'test_psd_tools_converter.py' -v
           python -m unittest discover -s tests -p 'test_psd2json_package_builder.py' -v
+          python -m unittest discover -s tests -p 'test_release_workflow_contract.py' -v
       - name: Convert public PSD fixture (pull requests)
         if: github.event_name == 'pull_request'
         run: |
