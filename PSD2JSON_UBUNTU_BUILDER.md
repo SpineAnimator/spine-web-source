@@ -4,9 +4,9 @@ This workflow does **not** run Photoshop or parse PSD files. PSD2JSON must first
 
 ## Export contract
 
-In Photoshop, run the official [yellcorp/psd2json](https://github.com/yellcorp/psd2json) script. Export visible layers, keep **Merge Layer Sets** off, and set **Flatten Opacity** on. Keep the JSON and every referenced PNG together, then ZIP that export folder.
+In Photoshop, run the official [yellcorp/psd2json](https://github.com/yellcorp/psd2json) script. Export visible layers, enable **Merge Layer Sets**, and set **Flatten Opacity** on. With Merge Layer Sets enabled, the Photoshop script exports layer sets as flattened raster outputs; masks, clipping and layer effects are baked into the exported PNG appearance by Photoshop's merged duplicate operation. Keep the JSON and every referenced PNG together, then ZIP that export folder.
 
-The package builder checks:
+The package builder checks the exported JSON/PNG contract after Photoshop has performed the rasterization. It cannot perform Photoshop's layer/effect rendering on Ubuntu; the PSD2JSON JSX must run in Photoshop first. The package builder checks:
 - exactly one PSD2JSON JSON document;
 - valid canvas dimensions and `flattenOpacity=true`;
 - safe archive paths (no absolute paths, traversal or symlinks);
