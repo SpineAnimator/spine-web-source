@@ -27,14 +27,20 @@ def _blend_name(layer) -> str:
     return str(layer.blend_mode)
 
 
-def convert_psd(source: Path, output: Path, expected_source_name: str | None = None,\n                expected_canvas: tuple[int, int] | None = None) -> dict:
+def convert_psd(source: Path, output: Path, expected_source_name: str | None = None,
+                expected_canvas: tuple[int, int] | None = None) -> dict:
     if not source.is_file() or source.stat().st_size == 0:
         raise ValueError("Input PSD is missing or empty")
     if source.stat().st_size > 200 * 1024 * 1024:
         raise ValueError("Input PSD exceeds 200 MB")
 
+    if expected_source_name and source.name != expected_source_name:
+        raise ValueError(f"Source PSD filename mismatch: expected {expected_source_name}, got {source.name}")
+
     psd = PSDImage.open(source, max_alloc_bytes=512 * 1024 * 1024)
     width, height = int(psd.width), int(psd.height)
+    if expected_canvas and (width, height) != tuple(expected_canvas):
+        raise ValueError(f"Source PSD canvas mismatch: expected {expected_canvas[0]}x{expected_canvas[1]}, got {width}x{height}")
     if width < 1 or height < 1 or width * height > MAX_PIXELS:
         raise ValueError("PSD canvas is invalid or exceeds 25 megapixels")
     if psd.color_mode != ColorMode.RGB or psd.depth != 8:
@@ -173,9 +179,19 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--expected-source-name")
+    parser.add_argument("--expected-canvas", help="Expected PSD canvas as WIDTHxHEIGHT")
     args = parser.parse_args()
+    expected_canvas = None
+    if args.expected_canvas:
+        try:
+            expected_canvas = tuple(int(value) for value in args.expected_canvas.lower().split("x", 1))
+            if len(expected_canvas) != 2:
+                raise ValueError()
+        except ValueError:
+            parser.error("--expected-canvas must use WIDTHxHEIGHT")
     try:
-        print(json.dumps(convert_psd(args.input, args.output), ensure_ascii=False))
+        print(json.dumps(convert_psd(args.input, args.output, args.expected_source_name, expected_canvas), ensure_ascii=False))
     except Exception as error:
         print(f"PSD conversion failed: {error}", file=sys.stderr)
         return 1
