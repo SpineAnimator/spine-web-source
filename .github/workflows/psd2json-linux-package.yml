@@ -71,7 +71,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' || github.event_name == 'release' || github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
         with:
-          name: total-win-psd2json-package
+          name: sample-design-fixture-psd2json-package
           path: total_win_layers.zip
           if-no-files-found: error
           retention-days: 14
