@@ -43,3 +43,36 @@ test('does not expose arbitrary ZIP entries as player assets', () => {
     result.revoke();
   }
 });
+
+test('mounts the first authored Spine animation with its atlas and texture assets', () => {
+  const previousDocument = global.document;
+  const files = new Map([
+    ['skeleton.json', new TextEncoder().encode('{"animations":{"idle":{},"walk":{}}}')],
+    ['skeleton.atlas', new TextEncoder().encode('images/body.png\\nsize: 2,2\\n')],
+    ['images/body.png', new Uint8Array([137, 80, 78, 71])],
+  ]);
+  let playerConfig;
+  let removed = false;
+  const host = { className: '', remove() { removed = true; } };
+  const container = { replaceChildren(value) { this.child = value; }, appendChild() {} };
+  global.document = { createElement: () => host };
+  try {
+    const dispose = require('../chat-preview.js').mount(container, files, {
+      SpinePlayer: class {
+        constructor(target, config) {
+          assert.equal(target, host);
+          playerConfig = config;
+        }
+      }
+    });
+    assert.equal(playerConfig.skeleton, 'skeleton.json');
+    assert.equal(playerConfig.atlas, 'skeleton.atlas');
+    assert.equal(playerConfig.animation, 'idle');
+    assert.equal(playerConfig.showControls, true);
+    assert.match(playerConfig.rawDataURIs['images/body.png'], /^blob:/);
+    dispose();
+    assert.equal(removed, true);
+  } finally {
+    global.document = previousDocument;
+  }
+});
