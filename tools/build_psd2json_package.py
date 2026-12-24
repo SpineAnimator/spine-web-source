@@ -42,6 +42,8 @@ def flatten_layers(layers: object, output: list, parents: list[str] | None = Non
     parents = parents or []
     audit = audit if audit is not None else {"emptyLayers": []}
     for layer in layers:
+        if isinstance(layer, dict) and layer.get("visible") is False:
+            continue
         if not isinstance(layer, dict) or not isinstance(layer.get("name"), str):
             raise ValueError("PSD2JSON contains invalid layer metadata")
         if (not isinstance(layer.get("index"), int) or layer["index"] < 0 or
