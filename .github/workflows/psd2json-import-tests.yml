@@ -8,6 +8,8 @@ on:
       - 'psd2json-import.js'
       - 'app.js'
       - 'index.html'
+      - 'chat-preview.js'
+      - 'tests/chat-preview.test.cjs'
       - 'tests/psd2json-import.test.cjs'
       - 'tests/source-composition.test.cjs'
       - 'tests/layer-effects.test.cjs'
@@ -19,6 +21,8 @@ on:
       - 'psd2json-import.js'
       - 'app.js'
       - 'index.html'
+      - 'chat-preview.js'
+      - 'tests/chat-preview.test.cjs'
       - 'tests/psd2json-import.test.cjs'
       - '.github/workflows/psd2json-import-tests.yml'
 
@@ -37,9 +41,10 @@ jobs:
       - name: Check JavaScript syntax
         run: |
           node --check app.js
+          node --check chat-preview.js
           node --check psd2json-import.js
-      - name: Run PSD2JSON import contract tests
-        run: node --test tests/psd2json-import.test.cjs tests/layer-effects.test.cjs tests/animation-coverage.test.cjs
+      - name: Run PSD2JSON and in-chat animation preview contract tests
+        run: node --test tests/chat-preview.test.cjs tests/psd2json-import.test.cjs tests/layer-effects.test.cjs tests/animation-coverage.test.cjs
       - name: Ensure ag-psd is absent from the public import path
         run: |
           if grep -nEi 'ag-psd|agPsd|readPsd' app.js index.html psd2json-import.js; then
