@@ -27,7 +27,7 @@ def _blend_name(layer) -> str:
     return str(layer.blend_mode)
 
 
-def convert_psd(source: Path, output: Path) -> dict:
+def convert_psd(source: Path, output: Path, expected_source_name: str | None = None,\n                expected_canvas: tuple[int, int] | None = None) -> dict:
     if not source.is_file() or source.stat().st_size == 0:
         raise ValueError("Input PSD is missing or empty")
     if source.stat().st_size > 200 * 1024 * 1024:
