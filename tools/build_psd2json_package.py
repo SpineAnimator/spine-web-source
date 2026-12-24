@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import re
@@ -186,16 +187,44 @@ def validate_and_build(source: Path, output: Path) -> dict:
         flatten_layers(metadata.get("layers"), layers)
         if not layers:
             raise ValueError("PSD2JSON contains no non-empty visible raster layers")
+        asset_data = {}
         for item in layers:
             path = item["path"]
             if path not in indexed:
                 raise ValueError(f"PSD2JSON referenced PNG is missing: {path}")
             data = archive.read(indexed[path])
+            asset_data[path] = data
             png_width, png_height = png_dimensions(data, path)
             expected_width = round(item["bounds"]["width"])
             expected_height = round(item["bounds"]["height"])
             if abs(png_width - expected_width) > 1 or abs(png_height - expected_height) > 1:
                 raise ValueError(f"PSD2JSON bounds do not match PNG dimensions for {item['name']}: {path}")
+        overlaps = []
+        for left_index, left in enumerate(layers):
+            lb = left["bounds"]
+            for right in layers[left_index + 1:]:
+                rb = right["bounds"]
+                x1 = max(lb["x"], rb["x"])
+                y1 = max(lb["y"], rb["y"])
+                x2 = min(lb["x"] + lb["width"], rb["x"] + rb["width"])
+                y2 = min(lb["y"] + lb["height"], rb["y"] + rb["height"])
+                if x2 > x1 and y2 > y1:
+                    overlaps.append({
+                        "indices": [left["index"], right["index"]],
+                        "names": [left["name"], right["name"]],
+                        "intersection": {"x": x1, "y": y1, "width": x2 - x1, "height": y2 - y1},
+                    })
+
+        hashes = {}
+        for item in layers:
+            digest = hashlib.sha256(asset_data[item["path"]]).hexdigest()
+            hashes.setdefault(digest, []).append(item)
+        duplicate_assets = [
+            {"sha256": digest, "indices": [item["index"] for item in items],
+             "names": [item["name"] for item in items]}
+            for digest, items in hashes.items() if len(items) > 1
+        ]
+
         manifest = {
             "source": metadata.get("name") or json_name,
             "format": "PSD2JSON",
@@ -203,6 +232,11 @@ def validate_and_build(source: Path, output: Path) -> dict:
             "canvas": {"width": width, "height": height},
             "layerCount": len(layers),
             "layers": layers,
+            "analysis": {
+                "overlapMethod": "axis-aligned layer bounds; transparent interior is not analyzed",
+                "overlaps": overlaps,
+                "duplicateAssets": duplicate_assets,
+            },
         }
         output.parent.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as result:
