@@ -106,10 +106,6 @@ class PackageBuilderTests(unittest.TestCase):
                 validate_and_build(source, output)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
     def test_excludes_hidden_raster_layers_and_hidden_groups(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "input.zip"
@@ -134,3 +130,7 @@ if __name__ == "__main__":
                 manifest = json.loads(archive.read("layers_manifest.json"))
                 self.assertEqual([item["name"] for item in manifest["layers"]], ["visible"])
                 self.assertEqual([item["index"] for item in manifest["layers"]], [0])
+
+
+if __name__ == "__main__":
+    unittest.main()
