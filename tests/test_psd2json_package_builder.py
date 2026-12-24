@@ -21,7 +21,7 @@ def png(width=2, height=3):
 
 def layer(path="images/spark.png", bounds=None, **extra):
     item = {"name": "spark", "index": 0, "set": False, "empty": False,
-            "blendMode": "normal", "path": path, "bounds": bounds or [4, 5, 6, 8]}
+            "blendMode": "normal", "path": path, "bounds": bounds or [4, 5, 6, 8], "alphaStats": {"totalPixels": 6, "nonTransparentPixels": 4, "opaquePixels": 2}}
     item.update(extra)
     return item
 
@@ -52,6 +52,7 @@ class PackageBuilderTests(unittest.TestCase):
                 self.assertEqual(manifest["canvas"], {"width": 100, "height": 80})
                 self.assertEqual(manifest["layers"][0]["bounds"],
                                  {"x": 4, "y": 5, "width": 2, "height": 3})
+                self.assertEqual(manifest["layers"][0]["alphaStats"]["opaquePixels"], 2)
 
     def test_rejects_zip_path_traversal(self):
         with tempfile.TemporaryDirectory() as directory:
