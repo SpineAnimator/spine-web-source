@@ -5,7 +5,9 @@ from pathlib import Path
 class ReleaseWorkflowContractTests(unittest.TestCase):
     def test_release_workflow_publishes_validated_zip_back_to_source_release(self):
         workflow = Path(".github/workflows/psd2json-linux-package.yml").read_text()
-        self.assertIn("contents: write", workflow)
+        self.assertIn("  contents: read", workflow)
+        self.assertIn("  publish-release:", workflow)
+        self.assertIn("      contents: write", workflow)
         self.assertIn("gh release upload", workflow)
         self.assertIn("total_win_layers.zip", workflow)
         self.assertIn("if: github.event_name == 'workflow_dispatch' || github.event_name == 'release'", workflow)
