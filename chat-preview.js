@@ -5,6 +5,7 @@
   else root.SpineChatPreview = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
   'use strict';
+  let nextPlayerId = 0;
 
   function createPreviewAssets(files, dependencies = {}) {
     if (!(files instanceof Map)) throw Error('Spine preview ZIP entries are unavailable.');
@@ -66,10 +67,11 @@
 
     const host = root.document.createElement('div');
     host.className = 'chat-animation-player';
+    host.id = 'chat-spine-preview-' + (++nextPlayerId);
     container.replaceChildren(host);
     let player;
     try {
-      player = new spineApi.SpinePlayer(host, {
+      player = new spineApi.SpinePlayer(host.id, {
         skeleton: 'skeleton.json',
         atlas: 'skeleton.atlas',
         rawDataURIs: assets.rawDataURIs,
