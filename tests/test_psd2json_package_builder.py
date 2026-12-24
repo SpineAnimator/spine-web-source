@@ -1,4 +1,6 @@
 import json
+import subprocess
+import sys
 import struct
 import tempfile
 import unittest
@@ -199,6 +201,24 @@ class PackageBuilderTests(unittest.TestCase):
                 manifest = json.loads(archive.read("layers_manifest.json"))
                 self.assertEqual([item["name"] for item in manifest["layers"]], ["visible"])
                 self.assertEqual([item["index"] for item in manifest["layers"]], [0])
+
+
+    def test_cli_builds_package_and_prints_machine_readable_report(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "input.zip"
+            output = Path(directory) / "total_win_layers.zip"
+            make_archive(source)
+            script = Path(__file__).resolve().parents[1] / "tools" / "build_psd2json_package.py"
+            result = subprocess.run(
+                [sys.executable, str(script), str(source), str(output)],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout), {
+                "layers": 1, "files": 2, "canvas": [100, 80],
+            })
+            with zipfile.ZipFile(output) as archive:
+                self.assertIn("layers_manifest.json", archive.namelist())
 
 
 if __name__ == "__main__":
