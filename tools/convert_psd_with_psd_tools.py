@@ -103,8 +103,9 @@ def convert_psd(source: Path, output: Path) -> dict:
                 continue
             crop_left, crop_top, crop_right, crop_bottom = alpha_bbox
             cropped = image.crop(alpha_bbox)
-            histogram = alpha.histogram()
-            total_pixels = image.width * image.height
+            cropped_alpha = cropped.getchannel("A")
+            histogram = cropped_alpha.histogram()
+            total_pixels = cropped.width * cropped.height
             non_transparent = sum(histogram[1:])
             opaque_pixels = histogram[255]
             alpha_sum = sum(value * count for value, count in enumerate(histogram))
