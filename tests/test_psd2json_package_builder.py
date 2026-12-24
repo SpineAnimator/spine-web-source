@@ -112,7 +112,7 @@ class PackageBuilderTests(unittest.TestCase):
                 body = kind + data
                 return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xffffffff)
             oversized_raw = b"\x00" + (b"\x00" * (2 * 4)) + (b"X" * 100_000)
-            oversized_png = (b"\x89PNG\\r\\n\x1a\\n" +
+            oversized_png = (b"\x89PNG\r\n\x1a\n" +
                 chunk(b"IHDR", struct.pack(">II", 2, 1) + b"\x08\x06\x00\x00\x00") +
                 chunk(b"IDAT", zlib.compress(oversized_raw)) + chunk(b"IEND", b""))
             metadata = {"name": "oversized.png.psd", "size": [20, 20],
