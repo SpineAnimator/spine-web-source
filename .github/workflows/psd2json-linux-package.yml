@@ -13,7 +13,9 @@ on:
     branches: [main]
     paths:
       - 'tools/build_psd2json_package.py'
+      - 'tools/convert_psd_with_psd_tools.py'
       - 'tests/test_psd2json_package_builder.py'
+      - 'tests/test_psd_tools_converter.py'
       - '.github/workflows/psd2json-linux-package.yml'
   push:
     branches: [main]
@@ -34,8 +36,21 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Run package builder tests
-        run: python -m unittest discover -s tests -p 'test_psd2json_package_builder.py' -v
+      - name: Install free PSD parser
+        run: python -m pip install 'psd-tools[composite]==1.28.0' Pillow
+      - name: Run converter and package builder tests
+        run: |
+          python -m unittest tests.test_psd_tools_converter -v
+          python -m unittest discover -s tests -p 'test_psd2json_package_builder.py' -v
+      - name: Convert public PSD fixture (pull requests)
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 \
+            'https://pnb-freetoolsforweb.s3.us-east-2.amazonaws.com/samples/images/psd/sample-design-640x480.psd' \
+            --output /tmp/sample-design.psd
+          python tools/convert_psd_with_psd_tools.py /tmp/sample-design.psd /tmp/psd2json-export.zip
+          python tools/build_psd2json_package.py /tmp/psd2json-export.zip total_win_layers.zip
       - name: Download PSD2JSON export from public release
         if: github.event_name == 'workflow_dispatch' || github.event_name == 'release'
         env:
@@ -53,7 +68,7 @@ jobs:
           python tools/build_psd2json_package.py incoming/psd2json-export.zip total_win_layers.zip
           test -s total_win_layers.zip
       - name: Upload validated package
-        if: github.event_name == 'workflow_dispatch' || github.event_name == 'release'
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'release' || github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: total-win-psd2json-package
