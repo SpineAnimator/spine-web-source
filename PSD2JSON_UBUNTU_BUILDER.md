@@ -1,10 +1,10 @@
 # Ubuntu PSD2JSON package builder
 
-This workflow does **not** run Photoshop or parse PSD files. PSD2JSON must first be executed in licensed Adobe Photoshop on a separate machine. The Ubuntu runner validates only the resulting PSD2JSON JSON + PNG export.
+This workflow runs entirely on a public GitHub-hosted Ubuntu 24.04 runner. It does not use iMac, Photoshop, ag-psd, or a paid runner. The free `psd-tools` converter reads the uploaded PSD and emits the repository's PSD2JSON JSON + transparent PNG package.
 
 ## Export contract
 
-In Photoshop, run the official [yellcorp/psd2json](https://github.com/yellcorp/psd2json) script. Export visible layers, keep **Merge Layer Sets** off, and set **Flatten Opacity** on. Keep the JSON and every referenced PNG together, then ZIP that export folder.
+Publish a public GitHub Release in `SpineAnimator/spine-web-source` with the exact source asset named `total.psd`. The Ubuntu workflow rejects any other filename or canvas; the required canvas is 1050×677. The converter accepts only visible, normal-blend, unclipped 8-bit RGB pixel layers. Text, vector/shape, Smart Object, fill, adjustment, clipping, and unsupported blend-mode layers fail closed rather than being silently discarded.
 
 The package builder checks:
 - exactly one PSD2JSON JSON document;
@@ -18,9 +18,9 @@ It creates `total_win_layers.zip` with the original JSON/PNGs and `layers_manife
 
 ## Running the Ubuntu workflow
 
-The workflow can be run manually from **Actions → Build PSD2JSON package (Ubuntu) → Run workflow**. It downloads an asset named `psd2json-export.zip` from the specified GitHub Release tag, validates it, and publishes the resulting `total_win_layers.zip` as a 14-day Actions artifact.
+The workflow can be run manually from **Actions → Build PSD2JSON package (Ubuntu) → Run workflow**. Enter the public Release tag containing `total.psd`. It converts and validates the file, then uploads `total_win_layers.zip` as a 14-day Actions artifact.
 
-**Public assets are expected and accepted for this project.** This repository and its GitHub Release assets are public, so uploaded PSD2JSON exports (and any PSD files you choose to attach) can be downloaded by anyone. Do not include credentials or unrelated secrets. After a Release is published with an asset named `psd2json-export.zip`, the Ubuntu workflow starts automatically; it validates the export and uploads `total_win_layers.zip` as an Actions artifact.
+**Public assets are expected and accepted for this project.** This repository and its GitHub Release assets are public, so uploaded PSD2JSON exports (and any PSD files you choose to attach) can be downloaded by anyone. Do not include credentials or unrelated secrets. After a Release is published with an asset named `total.psd`, the Ubuntu workflow starts automatically; it converts the PSD, validates the generated package, and uploads `total_win_layers.zip` as an Actions artifact.
 
 ## Local validation
 
