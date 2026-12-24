@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: Public GitHub Release tag containing psd2json-export.zip
+        description: Public GitHub Release tag containing total.psd
         required: true
         type: string
   pull_request:
@@ -51,7 +51,7 @@ jobs:
             --output /tmp/sample-design.psd
           python tools/convert_psd_with_psd_tools.py /tmp/sample-design.psd /tmp/psd2json-export.zip
           python tools/build_psd2json_package.py /tmp/psd2json-export.zip total_win_layers.zip
-      - name: Download PSD2JSON export from public release
+      - name: Download approved total.psd from public release
         if: github.event_name == 'workflow_dispatch' || github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -65,7 +65,7 @@ jobs:
       - name: Validate export and build ZIP
         if: github.event_name == 'workflow_dispatch' || github.event_name == 'release'
         run: |
-          python tools/build_psd2json_package.py incoming/psd2json-export.zip total_win_layers.zip
+          python tools/convert_psd_with_psd_tools.py incoming/total.psd incoming/psd2json-export.zip \\\n            --expected-source-name total.psd --expected-canvas 1050x677\n          python tools/build_psd2json_package.py incoming/psd2json-export.zip total_win_layers.zip
           test -s total_win_layers.zip
       - name: Upload validated package
         if: github.event_name == 'workflow_dispatch' || github.event_name == 'release' || github.event_name == 'pull_request'
