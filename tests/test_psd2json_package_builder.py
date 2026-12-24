@@ -175,5 +175,31 @@ class PackageBuilderTests(unittest.TestCase):
                 validate_and_build(source, output)
 
 
+    def test_excludes_hidden_raster_layers_and_hidden_groups(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "input.zip"
+            output = Path(directory) / "output.zip"
+            visible = layer(path="images/visible.png", index=0, name="visible", visible=True)
+            hidden = layer(path="images/hidden.png", index=1, name="hidden", visible=False)
+            hidden_group = {
+                "name": "hidden group", "index": 2, "set": True, "visible": False,
+                "blendMode": "pass through",
+                "layers": [layer(path="images/hidden-child.png", index=3, name="hidden child")],
+            }
+            make_archive(
+                source,
+                metadata={"name": "sample.psd", "size": [100, 80],
+                          "options": {"flattenOpacity": True},
+                          "layers": [visible, hidden, hidden_group]},
+                entries={"images/visible.png": png()},
+            )
+            report = validate_and_build(source, output)
+            self.assertEqual(report["layers"], 1)
+            with zipfile.ZipFile(output) as archive:
+                manifest = json.loads(archive.read("layers_manifest.json"))
+                self.assertEqual([item["name"] for item in manifest["layers"]], ["visible"])
+                self.assertEqual([item["index"] for item in manifest["layers"]], [0])
+
+
 if __name__ == "__main__":
     unittest.main()
