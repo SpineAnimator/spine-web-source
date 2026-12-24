@@ -36,10 +36,11 @@ def safe_path(value: object) -> str:
     return decoded
 
 
-def flatten_layers(layers: object, output: list, parents: list[str] | None = None) -> None:
+def flatten_layers(layers: object, output: list, parents: list[str] | None = None, audit: dict | None = None) -> None:
     if not isinstance(layers, list):
         raise ValueError("PSD2JSON layers must be an array")
     parents = parents or []
+    audit = audit if audit is not None else {"emptyLayers": []}
     for layer in layers:
         if isinstance(layer, dict) and layer.get("visible") is False:
             continue
@@ -52,9 +53,11 @@ def flatten_layers(layers: object, output: list, parents: list[str] | None = Non
             mode = str(layer.get("blendMode", "")).lower()
             if mode not in ("normal", "pass through", "pass-through", "passthrough"):
                 raise ValueError(f"Unsupported group blend mode on {layer['name']}: {mode}")
-            flatten_layers(layer.get("layers"), output, parents + [layer["name"]])
+            flatten_layers(layer.get("layers"), output, parents + [layer["name"]], audit)
             continue
         if layer.get("empty") is True:
+            audit["emptyLayers"].append({"name": layer["name"], "index": layer["index"],
+                                          "hierarchy": parents + [layer["name"]]})
             continue
         if layer.get("empty") is not False:
             raise ValueError(f"PSD2JSON layer has invalid empty-state metadata: {layer['name']}")
@@ -76,6 +79,9 @@ def flatten_layers(layers: object, output: list, parents: list[str] | None = Non
             "path": safe_path(layer.get("path")),
             "bounds": {"x": left, "y": top, "width": right-left, "height": bottom-top},
             "hierarchy": parents + [layer["name"]],
+            "role": classify_layer_role(layer["name"]),
+            "links": [],
+            "linksStatus": "not-provided-by-psd2json",
         })
         if len(output) > MAX_LAYERS:
             raise ValueError(f"PSD2JSON package exceeds {MAX_LAYERS} non-empty layers")
@@ -138,6 +144,92 @@ def png_dimensions(data: bytes, name: str) -> tuple[int, int]:
     return width, height
 
 
+
+def png_alpha_stats(data: bytes, name: str) -> dict:
+    """Return exact alpha counts for non-interlaced 8-bit RGBA PNGs."""
+    offset = 8
+    width = height = color_type = bit_depth = interlace = None
+    compressed = bytearray()
+    while offset < len(data):
+        length = struct.unpack(">I", data[offset:offset + 4])[0]
+        kind = data[offset + 4:offset + 8]
+        chunk = data[offset + 8:offset + 8 + length]
+        if kind == b"IHDR":
+            width, height = struct.unpack(">II", chunk[:8])
+            bit_depth, color_type, interlace = chunk[8], chunk[9], chunk[12]
+        elif kind == b"IDAT":
+            compressed.extend(chunk)
+        elif kind == b"IEND":
+            break
+        offset += length + 12
+    if color_type != 6 or bit_depth != 8 or interlace != 0:
+        return {"available": False, "reason": "requires non-interlaced 8-bit RGBA PNG"}
+
+    stride = width * 4
+    expected = height * (stride + 1)
+    try:
+        decoder = zlib.decompressobj()
+        raw = decoder.decompress(bytes(compressed), expected + 1)
+    except zlib.error as error:
+        raise ValueError(f"PNG image data cannot be decompressed: {name}") from error
+    if len(raw) > expected or decoder.unconsumed_tail:
+        raise ValueError(f"PNG decompressed data exceeds expected scanline size: {name}")
+    if not decoder.eof or decoder.unused_data:
+        raise ValueError(f"PNG image data stream is truncated or has trailing data: {name}")
+    if len(raw) != expected:
+        raise ValueError(f"PNG decoded pixel data has an invalid length: {name}")
+
+    previous = bytearray(stride)
+    cursor = 0
+    transparent = translucent = opaque = 0
+    min_alpha = 255
+    max_alpha = 0
+
+    def paeth(a, b, c):
+        p = a + b - c
+        pa, pb, pc = abs(p-a), abs(p-b), abs(p-c)
+        return a if pa <= pb and pa <= pc else (b if pb <= pc else c)
+
+    for _ in range(height):
+        filt = raw[cursor]
+        cursor += 1
+        scan = bytearray(raw[cursor:cursor + stride])
+        cursor += stride
+        if filt > 4:
+            raise ValueError(f"PNG uses an invalid scanline filter: {name}")
+        for i in range(stride):
+            left = scan[i-4] if i >= 4 else 0
+            above = previous[i]
+            upper_left = previous[i-4] if i >= 4 else 0
+            predictor = (0 if filt == 0 else left if filt == 1 else above if filt == 2
+                         else (left + above)//2 if filt == 3 else paeth(left, above, upper_left))
+            scan[i] = (scan[i] + predictor) & 255
+        for alpha in scan[3::4]:
+            if alpha == 0:
+                transparent += 1
+            elif alpha == 255:
+                opaque += 1
+            else:
+                translucent += 1
+            min_alpha = min(min_alpha, alpha)
+            max_alpha = max(max_alpha, alpha)
+        previous = scan
+
+    return {"totalPixels": width * height, "transparentPixels": transparent,
+            "translucentPixels": translucent, "opaquePixels": opaque,
+            "minAlpha": min_alpha, "maxAlpha": max_alpha}
+
+
+def classify_layer_role(name: str) -> str:
+    tokens = set(re.sub(r"[^a-z0-9]+", " ", name.lower()).split())
+    if tokens & {"background", "bg"}: return "background"
+    if tokens & {"button", "btn"}: return "button"
+    if tokens & {"text", "title", "label", "total", "win", "number", "digit"}: return "text"
+    if tokens & {"icon", "logo", "symbol"}: return "icon"
+    if tokens & {"glow", "shine", "spark", "light", "ray", "effect", "star"}: return "effect"
+    return "unclassified"
+
+
 def validate_and_build(source: Path, output: Path) -> dict:
     if source.stat().st_size > MAX_ARCHIVE_BYTES:
         raise ValueError("Input archive exceeds 200 MB")
@@ -179,7 +271,8 @@ def validate_and_build(source: Path, output: Path) -> dict:
         if not isinstance(metadata.get("options"), dict) or metadata["options"].get("flattenOpacity") is not True:
             raise ValueError("Re-export from PSD2JSON with flattenOpacity=true")
         layers = []
-        flatten_layers(metadata.get("layers"), layers)
+        audit = {"emptyLayers": []}
+        flatten_layers(metadata.get("layers"), layers, audit=audit)
         if not layers:
             raise ValueError("PSD2JSON contains no non-empty visible raster layers")
         for item in layers:
@@ -192,6 +285,29 @@ def validate_and_build(source: Path, output: Path) -> dict:
             expected_height = round(item["bounds"]["height"])
             if abs(png_width - expected_width) > 1 or abs(png_height - expected_height) > 1:
                 raise ValueError(f"PSD2JSON bounds do not match PNG dimensions for {item['name']}: {path}")
+            item["alphaStats"] = png_alpha_stats(data, path)
+        by_name = {}
+        for item in layers:
+            by_name.setdefault(item["name"], []).append(item["index"])
+        duplicate_names = [
+            {"name": name, "indices": sorted(indices)}
+            for name, indices in sorted(by_name.items()) if len(indices) > 1
+        ]
+        bounds_overlaps = []
+        for position, first in enumerate(layers):
+            a = first["bounds"]
+            for second in layers[position + 1:]:
+                b = second["bounds"]
+                overlap_width = max(0, min(a["x"] + a["width"], b["x"] + b["width"]) - max(a["x"], b["x"]))
+                overlap_height = max(0, min(a["y"] + a["height"], b["y"] + b["height"]) - max(a["y"], b["y"]))
+                area = overlap_width * overlap_height
+                if area > 0:
+                    bounds_overlaps.append({
+                        "first": {"name": first["name"], "index": first["index"]},
+                        "second": {"name": second["name"], "index": second["index"]},
+                        "intersectionArea": area,
+                        "basis": "layer-bounds-only",
+                    })
         manifest = {
             "source": metadata.get("name") or json_name,
             "format": "PSD2JSON",
@@ -199,6 +315,11 @@ def validate_and_build(source: Path, output: Path) -> dict:
             "canvas": {"width": width, "height": height},
             "layerCount": len(layers),
             "layers": layers,
+            "audit": {
+                "emptyLayers": audit["emptyLayers"],
+                "duplicateNames": duplicate_names,
+                "boundsOverlaps": bounds_overlaps,
+            },
         }
         output.parent.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as result:
