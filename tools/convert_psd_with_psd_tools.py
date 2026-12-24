@@ -86,16 +86,32 @@ def convert_psd(source: Path, output: Path) -> dict:
             image = layer.composite()
             if image is None:
                 raise ValueError(f"Could not render visible pixel layer: {name}")
+            image = image.convert("RGBA")
             expected = (right - left, bottom - top)
             if image.size != expected:
                 raise ValueError(
                     f"Layer render size mismatch for {name}: "
                     f"{image.size} != {expected}"
                 )
+            alpha = image.getchannel("A")
+            alpha_bbox = alpha.getbbox()
+            if alpha_bbox is None:
+                result.append({
+                    "name": name, "index": index, "set": False,
+                    "empty": True, "blendMode": "normal",
+                })
+                continue
+            crop_left, crop_top, crop_right, crop_bottom = alpha_bbox
+            cropped = image.crop(alpha_bbox)
+            histogram = alpha.histogram()
+            total_pixels = image.width * image.height
+            non_transparent = sum(histogram[1:])
+            opaque_pixels = histogram[255]
+            alpha_sum = sum(value * count for value, count in enumerate(histogram))
             asset_path = f"images/{index:04d}.png"
             import io
             buffer = io.BytesIO()
-            image.convert("RGBA").save(buffer, format="PNG", optimize=True)
+            cropped.save(buffer, format="PNG", optimize=True)
             files[asset_path] = buffer.getvalue()
             result.append({
                 "name": name,
@@ -104,7 +120,18 @@ def convert_psd(source: Path, output: Path) -> dict:
                 "empty": False,
                 "blendMode": "normal",
                 "path": asset_path,
-                "bounds": [left, top, right, bottom],
+                "bounds": [
+                    left + crop_left, top + crop_top,
+                    left + crop_right, top + crop_bottom,
+                ],
+                "alphaStats": {
+                    "totalPixels": total_pixels,
+                    "nonTransparentPixels": non_transparent,
+                    "opaquePixels": opaque_pixels,
+                    "minAlpha": next((i for i, count in enumerate(histogram) if count), 0),
+                    "maxAlpha": max(i for i, count in enumerate(histogram) if count),
+                    "meanAlpha": round(alpha_sum / total_pixels, 3),
+                },
             })
             if len(files) > MAX_LAYERS:
                 raise ValueError(f"PSD exceeds {MAX_LAYERS} exported pixel layers")
