@@ -1,4 +1,6 @@
 import json
+import subprocess
+import sys
 import struct
 import tempfile
 import unittest
@@ -9,11 +11,15 @@ from pathlib import Path
 from tools.build_psd2json_package import validate_and_build
 
 
-def png(width=2, height=3):
+def png(width=2, height=3, alphas=None):
     def chunk(kind, data):
         body = kind + data
         return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xffffffff)
-    rows = b"".join(b"\x00" + b"\x00\x00\x00\xff" * width for _ in range(height))
+    alphas = alphas or [255] * (width * height)
+    rows = b"".join(
+        b"\x00" + b"".join(bytes((0, 0, 0, alphas[y * width + x])) for x in range(width))
+        for y in range(height)
+    )
     return (b"\x89PNG\r\n\x1a\n" +
             chunk(b"IHDR", struct.pack(">II", width, height) + b"\x08\x06\x00\x00\x00") +
             chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
@@ -52,6 +58,71 @@ class PackageBuilderTests(unittest.TestCase):
                 self.assertEqual(manifest["canvas"], {"width": 100, "height": 80})
                 self.assertEqual(manifest["layers"][0]["bounds"],
                                  {"x": 4, "y": 5, "width": 2, "height": 3})
+                item = manifest["layers"][0]
+                self.assertEqual(item["role"], "effect")
+                self.assertEqual(item["links"], [])
+                self.assertEqual(item["alphaStats"], {
+                    "totalPixels": 6, "transparentPixels": 0,
+                    "translucentPixels": 0, "opaquePixels": 6,
+                    "minAlpha": 255, "maxAlpha": 255,
+                })
+
+
+    def test_reports_transparent_translucent_and_opaque_pixel_counts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "input.zip"
+            output = Path(directory) / "output.zip"
+            make_archive(source, entries={"images/spark.png": png(alphas=[0, 128, 255, 0, 128, 255])})
+            validate_and_build(source, output)
+            with zipfile.ZipFile(output) as archive:
+                manifest = json.loads(archive.read("layers_manifest.json"))
+            self.assertEqual(manifest["layers"][0]["alphaStats"], {
+                "totalPixels": 6, "transparentPixels": 2,
+                "translucentPixels": 2, "opaquePixels": 2,
+                "minAlpha": 0, "maxAlpha": 255,
+            })
+
+
+    def test_reports_empty_duplicate_and_bounds_overlap_layers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "input.zip"
+            output = Path(directory) / "output.zip"
+            first = layer(path="images/first.png", bounds=[0, 0, 4, 4])
+            second = layer(path="images/second.png", bounds=[2, 2, 6, 6], index=1)
+            empty = layer(path="images/unused.png", bounds=[0, 0, 1, 1], empty=True, index=2)
+            metadata = {"name": "audit.psd", "size": [20, 20],
+                        "options": {"flattenOpacity": True},
+                        "layers": [first, second, empty]}
+            make_archive(source, metadata=metadata, entries={
+                "images/first.png": png(4, 4),
+                "images/second.png": png(4, 4),
+            })
+            validate_and_build(source, output)
+            with zipfile.ZipFile(output) as archive:
+                manifest = json.loads(archive.read("layers_manifest.json"))
+            audit = manifest["audit"]
+            self.assertEqual(audit["emptyLayers"], [{"name": "spark", "index": 2, "hierarchy": ["spark"]}])
+            self.assertEqual(audit["duplicateNames"], [{"name": "spark", "indices": [0, 1]}])
+            self.assertEqual(len(audit["boundsOverlaps"]), 1)
+            self.assertEqual(audit["boundsOverlaps"][0]["intersectionArea"], 4)
+
+    def test_rejects_png_inflation_beyond_expected_scanline_size(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "input.zip"
+            output = Path(directory) / "output.zip"
+            def chunk(kind, data):
+                body = kind + data
+                return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xffffffff)
+            oversized_raw = b"\x00" + (b"\x00" * (2 * 4)) + (b"X" * 100_000)
+            oversized_png = (b"\x89PNG\r\n\x1a\n" +
+                chunk(b"IHDR", struct.pack(">II", 2, 1) + b"\x08\x06\x00\x00\x00") +
+                chunk(b"IDAT", zlib.compress(oversized_raw)) + chunk(b"IEND", b""))
+            metadata = {"name": "oversized.png.psd", "size": [20, 20],
+                "options": {"flattenOpacity": True},
+                "layers": [layer(bounds=[0, 0, 2, 1])]}
+            make_archive(source, metadata=metadata, entries={"images/spark.png": oversized_png})
+            with self.assertRaisesRegex(ValueError, "exceeds expected"):
+                validate_and_build(source, output)
 
     def test_rejects_zip_path_traversal(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -130,6 +201,24 @@ class PackageBuilderTests(unittest.TestCase):
                 manifest = json.loads(archive.read("layers_manifest.json"))
                 self.assertEqual([item["name"] for item in manifest["layers"]], ["visible"])
                 self.assertEqual([item["index"] for item in manifest["layers"]], [0])
+
+
+    def test_cli_builds_package_and_prints_machine_readable_report(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "input.zip"
+            output = Path(directory) / "total_win_layers.zip"
+            make_archive(source)
+            script = Path(__file__).resolve().parents[1] / "tools" / "build_psd2json_package.py"
+            result = subprocess.run(
+                [sys.executable, str(script), str(source), str(output)],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout), {
+                "layers": 1, "files": 2, "canvas": [100, 80],
+            })
+            with zipfile.ZipFile(output) as archive:
+                self.assertIn("layers_manifest.json", archive.namelist())
 
 
 if __name__ == "__main__":
