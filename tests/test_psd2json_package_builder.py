@@ -107,5 +107,44 @@ class PackageBuilderTests(unittest.TestCase):
                 validate_and_build(source, output)
 
 
+    def test_reports_overlapping_layer_bounds(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "input.zip"
+            output = Path(directory) / "output.zip"
+            metadata = {"name": "overlap.psd", "size": [100, 80],
+                "options": {"flattenOpacity": True},
+                "layers": [
+                    layer(path="images/a.png", bounds=[4, 5, 6, 8], index=0),
+                    layer(path="images/b.png", bounds=[5, 6, 8, 9], index=1, name="spark-2"),
+                ]}
+            make_archive(source, metadata=metadata,
+                entries={"images/a.png": png(), "images/b.png": png()})
+            validate_and_build(source, output)
+            with zipfile.ZipFile(output) as archive:
+                manifest = json.loads(archive.read("layers_manifest.json"))
+                self.assertEqual(len(manifest["analysis"]["overlaps"]), 1)
+                self.assertEqual(manifest["analysis"]["overlaps"][0]["intersection"],
+                                 {"x": 5.0, "y": 6.0, "width": 1.0, "height": 2.0})
+
+    def test_reports_duplicate_layer_images_by_content_hash(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "input.zip"
+            output = Path(directory) / "output.zip"
+            metadata = {"name": "duplicates.psd", "size": [100, 80],
+                "options": {"flattenOpacity": True},
+                "layers": [
+                    layer(path="images/a.png", bounds=[0, 0, 2, 3], index=0),
+                    layer(path="images/b.png", bounds=[10, 10, 12, 13], index=1, name="spark-copy"),
+                ]}
+            same = png()
+            make_archive(source, metadata=metadata,
+                entries={"images/a.png": same, "images/b.png": same})
+            validate_and_build(source, output)
+            with zipfile.ZipFile(output) as archive:
+                manifest = json.loads(archive.read("layers_manifest.json"))
+                self.assertEqual(len(manifest["analysis"]["duplicateAssets"]), 1)
+                self.assertEqual(manifest["analysis"]["duplicateAssets"][0]["indices"], [0, 1])
+
+
 if __name__ == "__main__":
     unittest.main()
