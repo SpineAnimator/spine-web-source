@@ -21,7 +21,9 @@ on:
     branches: [main]
     paths:
       - 'tools/build_psd2json_package.py'
+      - 'tools/convert_psd_with_psd_tools.py'
       - 'tests/test_psd2json_package_builder.py'
+      - 'tests/test_psd_tools_converter.py'
       - '.github/workflows/psd2json-linux-package.yml'
 
 permissions:
@@ -60,18 +62,21 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p incoming
-          gh release download "$RELEASE_TAG" --pattern 'psd2json-export.zip' --dir incoming
-          test -s incoming/psd2json-export.zip
-      - name: Validate export and build ZIP
+          gh release download "$RELEASE_TAG" --pattern 'total.psd' --dir incoming
+          test -s incoming/total.psd
+      - name: Convert exact PSD and build ZIP
         if: github.event_name == 'workflow_dispatch' || github.event_name == 'release'
         run: |
-          python tools/convert_psd_with_psd_tools.py incoming/total.psd incoming/psd2json-export.zip \\\n            --expected-source-name total.psd --expected-canvas 1050x677\n          python tools/build_psd2json_package.py incoming/psd2json-export.zip total_win_layers.zip
+          set -euo pipefail
+          python tools/convert_psd_with_psd_tools.py incoming/total.psd incoming/psd2json-export.zip \
+            --expected-source-name total.psd --expected-canvas 1050x677
+          python tools/build_psd2json_package.py incoming/psd2json-export.zip total_win_layers.zip
           test -s total_win_layers.zip
       - name: Upload validated package
         if: github.event_name == 'workflow_dispatch' || github.event_name == 'release' || github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
         with:
-          name: sample-design-fixture-psd2json-package
+          name: total-win-psd2json-package
           path: total_win_layers.zip
           if-no-files-found: error
           retention-days: 14
