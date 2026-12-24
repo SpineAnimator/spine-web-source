@@ -20,8 +20,11 @@ MAX_LAYERS = 250
 
 
 def _blend_name(layer) -> str:
-    value = layer.blend_mode
-    return str(getattr(value, "value", value)).lower().split(".")[-1].replace("_", " ")
+    if layer.blend_mode == BlendMode.NORMAL:
+        return "normal"
+    if layer.blend_mode == BlendMode.PASS_THROUGH:
+        return "pass through"
+    return str(layer.blend_mode)
 
 
 def convert_psd(source: Path, output: Path) -> dict:
@@ -49,18 +52,19 @@ def convert_psd(source: Path, output: Path) -> dict:
                 continue
             name = str(layer.name or f"Layer {counter}")
             blend = _blend_name(layer)
+            index = counter
+            counter += 1
             if layer.is_group():
                 if blend not in ("pass through", "normal"):
                     raise ValueError(f"Unsupported group blend mode on {name}: {blend}")
                 result.append({
                     "name": name,
-                    "index": counter,
+                    "index": index,
                     "set": True,
                     "empty": False,
                     "blendMode": blend,
                     "layers": walk(layer),
                 })
-                counter += 1
                 continue
 
             if layer.kind != "pixel":
@@ -72,8 +76,6 @@ def convert_psd(source: Path, output: Path) -> dict:
 
             bounds = tuple(int(v) for v in layer.bbox)
             left, top, right, bottom = bounds
-            index = counter
-            counter += 1
             if right <= left or bottom <= top:
                 result.append({
                     "name": name, "index": index, "set": False,
