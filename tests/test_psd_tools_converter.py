@@ -99,5 +99,37 @@ class PSDToolsConverterTests(unittest.TestCase):
                 self.run_conversion([FakeLayer("Multiply", blend=BlendMode.MULTIPLY)], directory)
 
 
+    def test_enforces_approved_source_filename_and_canvas(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "total.psd"
+            output = Path(directory) / "export.zip"
+            source.write_bytes(b"fixture")
+            with patch("tools.convert_psd_with_psd_tools.PSDImage.open",
+                       return_value=FakePSD([FakeLayer("Layer")])):
+                report = convert_psd(source, output, expected_source_name="total.psd",
+                                     expected_canvas=(20, 10))
+            self.assertEqual(report["canvas"], [20, 10])
+
+    def test_rejects_different_source_filename(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "backup.psd"
+            output = Path(directory) / "export.zip"
+            source.write_bytes(b"fixture")
+            with patch("tools.convert_psd_with_psd_tools.PSDImage.open",
+                       return_value=FakePSD([FakeLayer("Layer")])):
+                with self.assertRaisesRegex(ValueError, "Source PSD filename mismatch"):
+                    convert_psd(source, output, expected_source_name="total.psd")
+
+    def test_rejects_different_canvas_dimensions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "total.psd"
+            output = Path(directory) / "export.zip"
+            source.write_bytes(b"fixture")
+            with patch("tools.convert_psd_with_psd_tools.PSDImage.open",
+                       return_value=FakePSD([FakeLayer("Layer")])):
+                with self.assertRaisesRegex(ValueError, "Source PSD canvas mismatch"):
+                    convert_psd(source, output, expected_canvas=(1050, 677))
+
+
 if __name__ == "__main__":
     unittest.main()
