@@ -4,9 +4,13 @@
   const $ = id => document.getElementById(({ create: 'generate', file: 'source-file', preview: 'source-preview' })[id] || id);
   const EXPORTER = 'https://spine-generator.spine-animator-f8692224.workers.dev';
   let downloadURL = null;
+  let chatPreviewDispose = null;
+  let chatPreviewFiles = null;
   const LIMIT = 180 * 1024 * 1024;
   function message(text) { $('status').textContent = text; }
   function clearDownload() {
+    if (chatPreviewDispose) { chatPreviewDispose(); chatPreviewDispose = null; }
+    chatPreviewFiles = null;
     if (downloadURL) URL.revokeObjectURL(downloadURL);
     downloadURL = null;
     $('download').hidden = true;
@@ -238,7 +242,7 @@
         throw Error('Static Spine animation rejected: "' + name + '" has no changing visual timelines.');
     }
     return { animationNames: actualAnimations, movingTimelines: moving,
-      zipEntries: files.size, textureFiles: textureNames, manifest };
+      zipEntries: files.size, textureFiles: textureNames, manifest, files };
   }
 
   function aiSchemaError(message) {
@@ -438,10 +442,11 @@
         throw Error('Server did not return a valid ZIP header');
       const animationAudit = await inspectSpineZip(result.bytes, plan.scene.clips, source);
       console.info('SPINE_ANIMATION_CONTENT_AUDIT', animationAudit);
+      chatPreviewFiles = animationAudit.files;
       downloadURL = URL.createObjectURL(new Blob([result.bytes], { type: 'application/zip' }));
       $('download').href = downloadURL;
       $('download').hidden = false;
-      message('ZIP ready. Check animations in Spine Editor 4.3 before production.');
+      message('Animation preview ready. Check the result in Spine Editor 4.3 before production.');
     } catch (error) {
       const detail = error?.name === 'AbortError' ? '15-second network timeout' :
         (error?.message || String(error));
@@ -487,6 +492,7 @@
   let lastChatPrompt = '';
   let lastChatSubmittedAt = 0;
   function clearChatResult() {
+    if (chatPreviewDispose) { chatPreviewDispose(); chatPreviewDispose = null; }
     if (chatResultBubble) { chatResultBubble.remove(); chatResultBubble = null; }
     if (chatStatusBubble) { chatStatusBubble.remove(); chatStatusBubble = null; }
   }
@@ -533,8 +539,31 @@
       link.textContent = 'Download Spine project';
       link.className = 'chat-result-link';
       link.setAttribute('download', chatDownload.getAttribute('download') || 'spine-project.zip');
-      chatResultBubble.append(label, document.createTextNode(' '), link);
+      const preview = document.createElement('section');
+      preview.className = 'chat-animation-preview';
+      const previewTitle = document.createElement('strong');
+      previewTitle.textContent = 'Animation preview';
+      const playerHost = document.createElement('div');
+      playerHost.className = 'chat-animation-player-host';
+      playerHost.setAttribute('aria-label', 'Playable Spine animation preview');
+      preview.append(previewTitle, playerHost);
+      chatResultBubble.append(label, preview, document.createTextNode(' '), link);
       chatHistory.appendChild(chatResultBubble);
+      if (chatPreviewFiles && globalThis.SpineChatPreview) {
+        try {
+          chatPreviewDispose = globalThis.SpineChatPreview.mount(playerHost, chatPreviewFiles);
+        } catch (error) {
+          const notice = document.createElement('p');
+          notice.className = 'chat-animation-error';
+          notice.textContent = 'Animation preview unavailable: ' + String(error?.message || error);
+          playerHost.appendChild(notice);
+        }
+      } else {
+        const notice = document.createElement('p');
+        notice.className = 'chat-animation-error';
+        notice.textContent = 'Animation preview module did not load. Download the Spine project to inspect it.';
+        playerHost.appendChild(notice);
+      }
     });
     observer.observe(chatDownload, { attributes: true, attributeFilter: ['href', 'hidden', 'download'] });
   }
