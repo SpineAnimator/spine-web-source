@@ -13,7 +13,7 @@ from tools.convert_psd_with_psd_tools import convert_psd
 
 class FakeLayer:
     def __init__(self, name, bbox=(2, 3, 7, 9), children=None, kind="pixel",
-                 visible=True, blend=BlendMode.NORMAL):
+                 visible=True, blend=BlendMode.NORMAL, image=None):
         self.name = name
         self.bbox = bbox
         self.children = children
@@ -21,6 +21,7 @@ class FakeLayer:
         self.visible = visible
         self.blend_mode = blend
         self.clipping = False
+        self.image = image
 
     def __iter__(self):
         return iter(self.children or [])
@@ -35,8 +36,9 @@ class FakeLayer:
         return False
 
     def composite(self):
-        return Image.new("RGBA", (self.bbox[2] - self.bbox[0],
-                                  self.bbox[3] - self.bbox[1]), (255, 0, 0, 255))
+        return self.image or Image.new("RGBA", (self.bbox[2] - self.bbox[0],
+                                                self.bbox[3] - self.bbox[1]),
+                                       (255, 0, 0, 255))
 
 
 class FakePSD(list):
@@ -73,6 +75,22 @@ class PSDToolsConverterTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaisesRegex(ValueError, "Unsupported visible layer kind"):
                 self.run_conversion([FakeLayer("Text", kind="type")], directory)
+
+    def test_crops_transparent_margins_and_records_alpha_statistics(self):
+        image = Image.new("RGBA", (5, 6), (0, 0, 0, 0))
+        image.putpixel((1, 2), (255, 0, 0, 128))
+        image.putpixel((3, 4), (0, 255, 0, 255))
+        layer = FakeLayer("Sparse", bbox=(10, 20, 15, 26), image=image)
+        with tempfile.TemporaryDirectory() as directory:
+            output, _ = self.run_conversion([layer], directory)
+            with zipfile.ZipFile(output) as archive:
+                metadata = json.loads(archive.read("psd2json.json"))
+                item = metadata["layers"][0]
+                self.assertEqual(item["bounds"], [11, 22, 14, 25])
+                self.assertEqual(item["alphaStats"]["nonTransparentPixels"], 2)
+                self.assertEqual(item["alphaStats"]["opaquePixels"], 1)
+                with Image.open(archive.open(item["path"])) as exported:
+                    self.assertEqual(exported.size, (3, 3))
 
     def test_rejects_non_normal_pixel_blend_mode(self):
         with tempfile.TemporaryDirectory() as directory:
