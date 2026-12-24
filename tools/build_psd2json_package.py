@@ -69,12 +69,18 @@ def flatten_layers(layers: object, output: list, parents: list[str] | None = Non
         mode = str(layer.get("blendMode", "")).lower()
         if mode != "normal":
             raise ValueError(f"Unsupported layer blend mode on {layer['name']}: {mode}")
-        output.append({
+        item = {
             "name": layer["name"], "index": layer["index"],
             "path": safe_path(layer.get("path")),
             "bounds": {"x": left, "y": top, "width": right-left, "height": bottom-top},
             "hierarchy": parents + [layer["name"]],
-        })
+        }
+        alpha_stats = layer.get("alphaStats")
+        if alpha_stats is not None:
+            if not isinstance(alpha_stats, dict):
+                raise ValueError(f"PSD2JSON alpha statistics are invalid: {layer['name']}")
+            item["alphaStats"] = alpha_stats
+        output.append(item)
         if len(output) > MAX_LAYERS:
             raise ValueError(f"PSD2JSON package exceeds {MAX_LAYERS} non-empty layers")
 
