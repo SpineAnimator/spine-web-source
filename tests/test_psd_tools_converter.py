@@ -87,6 +87,7 @@ class PSDToolsConverterTests(unittest.TestCase):
                 metadata = json.loads(archive.read("psd2json.json"))
                 item = metadata["layers"][0]
                 self.assertEqual(item["bounds"], [11, 22, 14, 25])
+                self.assertEqual(item["alphaStats"]["totalPixels"], 9)
                 self.assertEqual(item["alphaStats"]["nonTransparentPixels"], 2)
                 self.assertEqual(item["alphaStats"]["opaquePixels"], 1)
                 with Image.open(archive.open(item["path"])) as exported:
