@@ -38,10 +38,11 @@ test("robots.txt and sitemap.xml publish all three canonical public routes", asy
 test("main page uses the Cloud Photoshop UXP route and never loads a browser PSD parser", async () => {
   const html = await read("index.html");
   assert.doesNotMatch(html, /ag-psd|agPsd|readPsd/i);
-  assert.match(html, /<span class="version">v\\.1\\.5\\.0<\\/span>/);
-  assert.match(html, /app\\.js\\?v=1\\.5\\.0/);
-  assert.match(html, /psd2spine-archive\\.js/);
-  assert.match(html, /Cloud Photoshop/);
-  assert.match(html, /accept="\\.json,\\.png,application\\/json,image\\/png"/);
-  assert.doesNotMatch(html, /accept="[^"]*\\.psd|accept="[^"]*\\.psb/i);
+  assert.ok(html.includes('<span class="version">v.1.5.0</span>'));
+  assert.ok(html.includes('app.js?v=1.5.0'));
+  assert.ok(html.includes('psd2spine-archive.js'));
+  assert.ok(html.includes('Cloud Photoshop'));
+  assert.ok(html.includes('accept=".json,.png,application/json,image/png"'));
+  assert.equal(html.includes('accept=".psd'), false);
+  assert.equal(html.includes('accept=".psb'), false);
 });
