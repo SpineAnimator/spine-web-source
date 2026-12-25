@@ -1,4 +1,6 @@
-name: Build PSD2JSON package (Ubuntu)\n# The exact v7.88 JSX is a Photoshop-hosted exporter; Ubuntu only validates its JSON+PNG output.\n# Never substitute psd-tools, ag-psd, another exporter, or another PSD.
+name: Build PSD2JSON package (Ubuntu)
+# The exact v7.88 JSX is a Photoshop-hosted exporter; Ubuntu only validates its JSON+PNG output.
+# Never substitute psd-tools, ag-psd, another exporter, or another PSD.
 
 on:
   release:
