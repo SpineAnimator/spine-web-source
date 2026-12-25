@@ -33,3 +33,16 @@ test("robots.txt and sitemap.xml publish all three canonical public routes", asy
   assert.match(sitemap, /https:\/\/spineanimator\.github\.io\/spine-scripts\//);
   assert.equal((sitemap.match(/<loc>/g) || []).length, 3);
 });
+
+
+test("main page uses the Cloud Photoshop UXP route and never loads a browser PSD parser", async () => {
+  const html = await read("index.html");
+  assert.doesNotMatch(html, /ag-psd|agPsd|readPsd/i);
+  assert.ok(html.includes('<span class="version">v.1.5.0</span>'));
+  assert.ok(html.includes('app.js?v=1.5.0'));
+  assert.ok(html.includes('psd2spine-archive.js'));
+  assert.ok(html.includes('Cloud Photoshop'));
+  assert.ok(html.includes('accept=".json,.png,application/json,image/png"'));
+  assert.equal(html.includes('accept=".psd'), false);
+  assert.equal(html.includes('accept=".psb'), false);
+});
