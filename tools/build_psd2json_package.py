@@ -230,7 +230,45 @@ def classify_layer_role(name: str) -> str:
     return "unclassified"
 
 
-def validate_and_build(source: Path, output: Path) -> dict:
+def load_source_receipt(path: Path) -> dict:
+    try:
+        receipt = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise ValueError(f"Original PSD source receipt is unreadable: {error}") from error
+    if not isinstance(receipt, dict) or receipt.get("headerOnly") is not True:
+        raise ValueError("Original PSD source receipt is invalid")
+    name = receipt.get("sourceFileName")
+    digest = receipt.get("sha256")
+    size = receipt.get("byteSize")
+    canvas = receipt.get("canvas")
+    if name != "total.psd":
+        raise ValueError("Original PSD source receipt filename mismatch")
+    if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise ValueError("Original PSD source receipt SHA-256 is invalid")
+    if isinstance(size, bool) or not isinstance(size, int) or size < 26:
+        raise ValueError("Original PSD source receipt byte size is invalid")
+    if (not isinstance(canvas, dict) or
+            isinstance(canvas.get("width"), bool) or not isinstance(canvas.get("width"), int) or
+            isinstance(canvas.get("height"), bool) or not isinstance(canvas.get("height"), int) or
+            canvas["width"] < 1 or canvas["height"] < 1):
+        raise ValueError("Original PSD source receipt canvas is invalid")
+    if receipt.get("format") != "PSD" or receipt.get("version") != 1:
+        raise ValueError("The approved total.psd must be a version-1 PSD, not a PSB")
+    return receipt
+
+
+def parse_canvas(value: str) -> tuple[int, int]:
+    try:
+        width_text, height_text = value.lower().split("x", 1)
+        width, height = int(width_text), int(height_text)
+    except (ValueError, AttributeError) as error:
+        raise argparse.ArgumentTypeError("Canvas must use WIDTHxHEIGHT") from error
+    if width < 1 or height < 1:
+        raise argparse.ArgumentTypeError("Canvas dimensions must be positive")
+    return width, height
+
+
+def validate_and_build(source: Path, output: Path, expected_source_name: str | None = None, expected_canvas: tuple[int, int] | None = None, source_manifest_path: Path | None = None) -> dict:
     if source.stat().st_size > MAX_ARCHIVE_BYTES:
         raise ValueError("Input archive exceeds 200 MB")
     with zipfile.ZipFile(source) as archive:
@@ -268,6 +306,30 @@ def validate_and_build(source: Path, output: Path) -> dict:
         if (not isinstance(width, int) or not isinstance(height, int) or
                 width < 1 or height < 1 or width * height > MAX_PIXELS):
             raise ValueError("PSD2JSON canvas dimensions are invalid or exceed 25 megapixels")
+        if expected_source_name is not None:
+            export_name = str(metadata.get("name") or "").replace("\\\\", "/").rsplit("/", 1)[-1]
+            allowed_names = {expected_source_name, Path(expected_source_name).stem}
+            if export_name not in allowed_names:
+                raise ValueError(
+                    f"PSD2JSON source filename mismatch: expected {expected_source_name}, got {metadata.get('name')}"
+                )
+        if expected_canvas is not None and (width, height) != tuple(expected_canvas):
+            raise ValueError(
+                f"PSD2JSON canvas mismatch: expected {expected_canvas[0]}x{expected_canvas[1]}, got {width}x{height}"
+            )
+        source_receipt = load_source_receipt(source_manifest_path) if source_manifest_path else None
+        if source_receipt is not None:
+            receipt_canvas = source_receipt["canvas"]
+            if expected_source_name is not None and source_receipt["sourceFileName"] != expected_source_name:
+                raise ValueError("Original PSD source receipt filename mismatch")
+            if expected_canvas is not None and (receipt_canvas["width"], receipt_canvas["height"]) != tuple(expected_canvas):
+                raise ValueError("Original PSD source receipt canvas mismatch")
+            if metadata.get("name") not in (source_receipt["sourceFileName"], Path(source_receipt["sourceFileName"]).stem):
+                raise ValueError("PSD2JSON export source filename does not match the original PSD receipt")
+            if (width, height) != (receipt_canvas["width"], receipt_canvas["height"]):
+                raise ValueError("PSD2JSON export canvas does not match the original PSD receipt")
+            if "source_manifest.json" in indexed:
+                raise ValueError("PSD2JSON export already contains a reserved source_manifest.json")
         if not isinstance(metadata.get("options"), dict) or metadata["options"].get("flattenOpacity") is not True:
             raise ValueError("Re-export from PSD2JSON with flattenOpacity=true")
         layers = []
@@ -321,22 +383,49 @@ def validate_and_build(source: Path, output: Path) -> dict:
                 "boundsOverlaps": bounds_overlaps,
             },
         }
+        if source_receipt is not None:
+            manifest["source"] = source_receipt["sourceFileName"]
+            manifest["sourceProvenance"] = {
+                "sourceFileName": source_receipt["sourceFileName"],
+                "sourceSha256": source_receipt["sha256"],
+                "sourceByteSize": source_receipt["byteSize"],
+                "format": source_receipt["format"],
+                "version": source_receipt["version"],
+                "channels": source_receipt["channels"],
+                "depth": source_receipt["depth"],
+                "colorMode": source_receipt["colorMode"],
+                "canvas": source_receipt["canvas"],
+                "headerOnly": True,
+            }
         output.parent.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as result:
             for name in sorted(indexed):
                 result.writestr(name, archive.read(indexed[name]))
+            if source_receipt is not None:
+                result.writestr("source_manifest.json",
+                                json.dumps(source_receipt, ensure_ascii=False, indent=2) + "\\n")
             result.writestr("layers_manifest.json",
                             json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
-        return {"layers": len(layers), "files": len(indexed), "canvas": [width, height]}
+        report = {"layers": len(layers), "files": len(indexed), "canvas": [width, height]}
+        if source_receipt is not None:
+            report["sourceFileName"] = source_receipt["sourceFileName"]
+            report["sourceSha256"] = source_receipt["sha256"]
+        return report
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("input", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--expected-source-name")
+    parser.add_argument("--expected-canvas", type=parse_canvas)
+    parser.add_argument("--source-manifest", type=Path)
     args = parser.parse_args()
     try:
-        report = validate_and_build(args.input, args.output)
+        report = validate_and_build(
+            args.input, args.output, expected_source_name=args.expected_source_name,
+            expected_canvas=args.expected_canvas, source_manifest_path=args.source_manifest,
+        )
     except (ValueError, OSError, zipfile.BadZipFile, json.JSONDecodeError, UnicodeDecodeError) as error:
         print(f"PSD2JSON validation failed: {error}", file=sys.stderr)
         return 1
