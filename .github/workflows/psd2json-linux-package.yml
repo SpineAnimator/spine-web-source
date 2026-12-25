@@ -77,7 +77,9 @@ jobs:
           name: total-win-psd2json-package
           path: total_win_layers.zip
           if-no-files-found: error
-          retention-days: 14\n\n  publish-release:
+          retention-days: 14
+
+  publish-release:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'release'
     needs: validate-and-package
     runs-on: ubuntu-24.04
