@@ -69,7 +69,9 @@ test('public app loads PSD2JSON importer and has no legacy PSD parser path',()=>
   const fs=require('node:fs');
   const app=fs.readFileSync(require('node:path').join(__dirname,'../app.js'),'utf8');
   const html=fs.readFileSync(require('node:path').join(__dirname,'../index.html'),'utf8');
-  assert.match(app,/parsePSD2JSON\(selectedFiles\)/);
+  assert.match(app,/async function parsePSD2JSONFiles\(files\)/);
+  assert.match(app,/window\.SpinePSD2JSON/);
+  assert.match(app,/importer\.importFiles\(files\)/);
   assert.doesNotMatch(app,/readPsd|agPsd|ag-psd/);
   assert.match(html,/psd2json-import\.js/);
   assert.doesNotMatch(html,/ag-psd|layer-effects\.js/);

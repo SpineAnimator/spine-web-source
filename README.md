@@ -1,40 +1,28 @@
-# Spine Animator — Public Website Source
+# Spine Animator — Public Website
 
-This repository contains the approved public website shell for Spine Animator. It is a frontend-only publication source, not a mirror of the private 3Spine or 2Spine animation runtime.
+Spine Animator converts layered PSD/PSB artwork into a Spine 4.3 source package and prepares animation instructions.
 
-## PSD to Spine route
+## PSD/PSB conversion
 
-Native PSD/PSB conversion uses the Cloud Photoshop API v2 route:
-1. The browser submits a public HTTPS PSD/PSB source URL to the Cloudflare queue.
-2. An Ubuntu GitHub Actions runner validates and hashes the source bytes.
-3. The runner temporarily stages the exact validated source as a public GitHub Release asset for Adobe's remote Photoshop API, then removes it after rendering. A cleanup workflow handles interrupted runs.
-4. Adobe Photoshop executes the UXP `.psjs` exporter, which writes separate transparent layer PNGs and metadata.
-5. The packaging step builds a Spine 4.3 JSON + images ZIP and enforces a Photoshop-composite parity gate.
+- Attach one PSD/PSB file for a secure chunked upload to the Cloud Photoshop Worker, or paste a public HTTPS PSD/PSB URL.
+- Upload chunks are stored temporarily in Cloudflare KV and removed after the GitHub runner downloads the original bytes; a 24-hour TTL is the fallback for interrupted uploads.
+- The runner validates the PSD/PSB signature, version, size and SHA-256, then temporarily stages the exact source as a public GitHub Release asset for Adobe Photoshop API v2.
+- Adobe Photoshop executes the UXP `.psjs` exporter to produce separate transparent layer PNGs and metadata.
+- The package step builds a Spine 4.3 JSON + images ZIP and enforces a Photoshop composite parity gate.
+- The temporary public source asset is deleted after rendering; the final ZIP is public.
 
-The browser does **not** parse raw PSD/PSB files. Do not add or load `ag-psd`, `agPsd`, or another browser PSD parser. Existing PSD2JSON JSON+PNG packages remain supported as a separate import route.
+The browser never parses raw PSD/PSB files. Native PSD/PSB processing uses Adobe Photoshop API v2. Existing PSD2JSON JSON+PNG packages remain supported as a separate import route.
 
-The live Cloud Photoshop service is fail-closed until its Adobe credentials and readiness flags are configured. Do not describe conversion as available merely because the public page is deployed.
+The Cloud Photoshop service remains fail-closed until Adobe credentials and readiness flags are configured. A deployed page does not imply that real conversion is active.
 
 ## Publication boundary
 
-Published: website HTML, CSS and user-facing JavaScript, the PSD2JSON JSON+PNG importer, and the separate browser-only Spine Mask Tool.
+Published: website HTML/CSS/JavaScript, the PSD2JSON JSON+PNG importer, the Cloud Photoshop upload client, and the separate browser-only Spine Mask Tool.
 
-Not published: Spine Editor license, Linux executables, 3Spine decompiler, private PSD tools, animation engine internals, CI secrets, or server credentials.
+Not published: Spine Editor license, Linux executables, 3Spine decompiler, private PSD tools, animation engine internals, CI secrets or server credentials.
 
-GitHub Pages deploys from the separately generated public `SpineAnimator/SpineAnimator.github.io` repository. The publishing workflow copies only the approved static-shell allowlist from this repository; runtime converter code remains repository-owned in the Pages repository.
+Runtime converter code and packaging pipeline are maintained in this repository. `SpineAnimator/spine-web-source` is the approved static-shell source and is synchronized through a strict public allowlist.
 
-## SYMBIOTYC Cloud — Documentation & Integration
-
-### Canonical Documentation
-- [Public API Wiki](https://github.com/SYMBIOTYC/CLOUD)
-- [Public Site](https://symbiotyc.github.io/CLOUD/)
-
-### Component Documentation
-- Public component-specific SA / frontend sector Wiki page: **UNMAPPED** — no public-safe sector page was verified.
-- Remediation owner: SpineAnimator product documentation.
-
-### Ownership
-- Public frontend shell and browser Mask Tool: this repository
-- Cloud Photoshop runtime and packaging pipeline: `SpineAnimator/SpineAnimator.github.io`
-- Platform contracts: SYMBIOTYC/CLOUD
-- Cross-project inventory: SYMBIOTYC/Ecosystem-Registry
+## Documentation
+- [Cloud Photoshop UXP PSD-to-Spine pipeline](https://github.com/SpineAnimator/SA-wiki/blob/main/docs/110-cloud-photoshop-uxp-psd-to-spine-converter-2026-12-25.md)
+- [Public platform API wiki](https://github.com/SYMBIOTYC/CLOUD)
