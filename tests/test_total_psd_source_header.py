@@ -11,7 +11,7 @@ from tools.verify_total_psd_source_header import inspect_psd_source
 
 
 def psd_header(width=1050, height=677, version=1, channels=4, depth=8, color_mode=3,
-               reserved=b"\\0" * 6, signature=b"8BPS"):
+               reserved=b"\0" * 6, signature=b"8BPS"):
     return (signature + struct.pack(">H", version) + reserved +
             struct.pack(">HIIHH", channels, height, width, depth, color_mode))
 
