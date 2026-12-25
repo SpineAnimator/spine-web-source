@@ -38,7 +38,8 @@ test("robots.txt and sitemap.xml publish all three canonical public routes", asy
 test("main page uses Cloud Photoshop uploads without a browser PSD parser", async () => {
   const html = await read("index.html");
   const app = await read("app.js");
-  assert.doesNotMatch(html + app, /ag-psd|agPsd|readPsd|parsePSD\\s*\\(/i);
+  assert.doesNotMatch(html + app, /ag-psd|agPsd|readPsd/i);
+  assert.equal(app.includes('parsePSD('), false);
   assert.ok(html.includes('<span class="version">v.1.5.1</span>'));
   assert.ok(html.includes('app.js?v=1.5.1'));
   assert.ok(html.includes('psd2spine-archive.js?v=1.0.0'));
