@@ -35,14 +35,16 @@ test("robots.txt and sitemap.xml publish all three canonical public routes", asy
 });
 
 
-test("main page uses the Cloud Photoshop UXP route and never loads a browser PSD parser", async () => {
+test("main page uses Cloud Photoshop uploads without a browser PSD parser", async () => {
   const html = await read("index.html");
-  assert.doesNotMatch(html, /ag-psd|agPsd|readPsd/i);
-  assert.ok(html.includes('<span class="version">v.1.5.0</span>'));
-  assert.ok(html.includes('app.js?v=1.5.0'));
-  assert.ok(html.includes('psd2spine-archive.js'));
-  assert.ok(html.includes('Cloud Photoshop'));
-  assert.ok(html.includes('accept=".json,.png,application/json,image/png"'));
-  assert.equal(html.includes('accept=".psd'), false);
-  assert.equal(html.includes('accept=".psb'), false);
+  const app = await read("app.js");
+  assert.doesNotMatch(html + app, /ag-psd|agPsd|readPsd|parsePSD\\s*\\(/i);
+  assert.ok(html.includes('<span class="version">v.1.5.1</span>'));
+  assert.ok(html.includes('app.js?v=1.5.1'));
+  assert.ok(html.includes('psd2spine-archive.js?v=1.0.0'));
+  assert.ok(html.includes('source-composition.js?v=1.0.0'));
+  assert.ok(html.includes('accept=".psd,.psb,.json,.png'));
+  assert.ok(html.includes('Upload PSD/PSB'));
+  assert.ok(app.includes('async function uploadCloudPSD(file)'));
+  assert.ok(app.includes('SpinePSD2JSONArchive.importArchive'));
 });
