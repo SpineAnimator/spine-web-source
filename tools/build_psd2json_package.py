@@ -254,6 +254,14 @@ def load_source_receipt(path: Path) -> dict:
         raise ValueError("Original PSD source receipt canvas is invalid")
     if receipt.get("format") != "PSD" or receipt.get("version") != 1:
         raise ValueError("The approved total.psd must be a version-1 PSD, not a PSB")
+    if isinstance(receipt.get("channels"), bool) or not isinstance(receipt.get("channels"), int) or not 1 <= receipt["channels"] <= 56:
+        raise ValueError("Original PSD source receipt channel count is invalid")
+    if receipt.get("depth") not in (1, 8, 16, 32):
+        raise ValueError("Original PSD source receipt bit depth is invalid")
+    if receipt.get("colorMode") not in (0, 1, 2, 3, 4, 7, 8, 9):
+        raise ValueError("Original PSD source receipt color mode is invalid")
+    if receipt["canvas"]["width"] > 30_000 or receipt["canvas"]["height"] > 30_000:
+        raise ValueError("Original PSD source receipt exceeds the PSD canvas limit")
     return receipt
 
 
@@ -307,7 +315,7 @@ def validate_and_build(source: Path, output: Path, expected_source_name: str | N
                 width < 1 or height < 1 or width * height > MAX_PIXELS):
             raise ValueError("PSD2JSON canvas dimensions are invalid or exceed 25 megapixels")
         if expected_source_name is not None:
-            export_name = str(metadata.get("name") or "").replace("\\\\", "/").rsplit("/", 1)[-1]
+            export_name = str(metadata.get("name") or "").replace("\\", "/").rsplit("/", 1)[-1]
             allowed_names = {expected_source_name, Path(expected_source_name).stem}
             if export_name not in allowed_names:
                 raise ValueError(
@@ -319,6 +327,8 @@ def validate_and_build(source: Path, output: Path, expected_source_name: str | N
             )
         source_receipt = load_source_receipt(source_manifest_path) if source_manifest_path else None
         if source_receipt is not None:
+            if expected_source_name is None or expected_canvas is None:
+                raise ValueError("Source receipt requires explicit expected source name and canvas")
             receipt_canvas = source_receipt["canvas"]
             if expected_source_name is not None and source_receipt["sourceFileName"] != expected_source_name:
                 raise ValueError("Original PSD source receipt filename mismatch")
@@ -403,7 +413,7 @@ def validate_and_build(source: Path, output: Path, expected_source_name: str | N
                 result.writestr(name, archive.read(indexed[name]))
             if source_receipt is not None:
                 result.writestr("source_manifest.json",
-                                json.dumps(source_receipt, ensure_ascii=False, indent=2) + "\\n")
+                                json.dumps(source_receipt, ensure_ascii=False, indent=2) + "\n")
             result.writestr("layers_manifest.json",
                             json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
         report = {"layers": len(layers), "files": len(indexed), "canvas": [width, height]}
