@@ -88,5 +88,25 @@ class TotalPsdSourceHeaderTests(unittest.TestCase):
             self.assertEqual(parsed["canvas"], {"width": 1050, "height": 677})
 
 
+    def test_ubuntu_workflow_requires_original_psd_and_official_export_from_same_release(self):
+        workflow = (Path(__file__).resolve().parents[1] /
+                    ".github" / "workflows" / "psd2json-linux-package.yml").read_text()
+        self.assertIn("--pattern 'total.psd'", workflow)
+        self.assertIn("--pattern 'psd2json-export.zip'", workflow)
+        self.assertIn("verify_total_psd_source_header.py", workflow)
+        self.assertIn("--expected-name total.psd --expected-canvas 1050x677", workflow)
+        self.assertIn("--expected-source-name total.psd --expected-canvas 1050x677", workflow)
+        self.assertIn("--source-manifest incoming/source-manifest.json", workflow)
+        self.assertIn("Never substitute psd-tools, ag-psd, another exporter, or another PSD.", workflow)
+
+    def test_ubuntu_workflow_publishes_only_the_validated_package_to_the_same_release(self):
+        workflow = (Path(__file__).resolve().parents[1] /
+                    ".github" / "workflows" / "psd2json-linux-package.yml").read_text()
+        publish = workflow.split("  publish-release:", 1)[1]
+        self.assertIn("needs: validate-and-package", publish)
+        self.assertIn("contents: write", publish)
+        self.assertIn('gh release upload "$RELEASE_TAG" total_win_layers.zip --clobber', publish)
+
+
 if __name__ == "__main__":
     unittest.main()
