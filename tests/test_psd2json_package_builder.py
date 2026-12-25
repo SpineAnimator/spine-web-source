@@ -221,5 +221,57 @@ class PackageBuilderTests(unittest.TestCase):
                 self.assertIn("layers_manifest.json", archive.namelist())
 
 
+    def test_binds_official_export_to_exact_total_psd_source_receipt(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "input.zip"
+            output = Path(directory) / "total_win_layers.zip"
+            receipt = Path(directory) / "source-manifest.json"
+            metadata = {"name": "total.psd", "size": [1050, 677],
+                        "options": {"flattenOpacity": True}, "layers": [layer()]}
+            make_archive(source, metadata=metadata)
+            receipt.write_text(json.dumps({
+                "sourceFileName": "total.psd", "byteSize": 123456,
+                "sha256": "a" * 64, "format": "PSD", "version": 1,
+                "channels": 4, "depth": 8, "colorMode": 3,
+                "canvas": {"width": 1050, "height": 677}, "headerOnly": True,
+            }))
+            report = validate_and_build(
+                source, output, expected_source_name="total.psd",
+                expected_canvas=(1050, 677), source_manifest_path=receipt,
+            )
+            self.assertEqual(report["sourceFileName"], "total.psd")
+            self.assertEqual(report["sourceSha256"], "a" * 64)
+            with zipfile.ZipFile(output) as archive:
+                self.assertIn("source_manifest.json", archive.namelist())
+                manifest = json.loads(archive.read("layers_manifest.json"))
+                self.assertEqual(manifest["sourceProvenance"]["sourceSha256"], "a" * 64)
+                self.assertEqual(manifest["sourceProvenance"]["canvas"],
+                                 {"width": 1050, "height": 677})
+
+    def test_rejects_export_metadata_for_a_different_source_name(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "input.zip"
+            output = Path(directory) / "output.zip"
+            make_archive(source, metadata={
+                "name": "backup.psd", "size": [1050, 677],
+                "options": {"flattenOpacity": True}, "layers": [layer()],
+            })
+            with self.assertRaisesRegex(ValueError, "source filename mismatch"):
+                validate_and_build(source, output, expected_source_name="total.psd",
+                                   expected_canvas=(1050, 677))
+
+    def test_rejects_export_canvas_that_differs_from_exact_source(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "input.zip"
+            output = Path(directory) / "output.zip"
+            make_archive(source, metadata={
+                "name": "total.psd", "size": [640, 480],
+                "options": {"flattenOpacity": True}, "layers": [layer()],
+            })
+            with self.assertRaisesRegex(ValueError, "canvas mismatch"):
+                validate_and_build(source, output, expected_source_name="total.psd",
+                                   expected_canvas=(1050, 677))
+
+
 if __name__ == "__main__":
     unittest.main()
