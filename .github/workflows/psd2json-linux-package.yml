@@ -14,6 +14,7 @@ on:
     paths:
       - 'tools/build_psd2json_package.py'
       - 'tests/test_psd2json_package_builder.py'
+      - 'tests/test_total_psd_source_header.py'
       - '.github/workflows/psd2json-linux-package.yml'
   push:
     branches: [main]
@@ -34,8 +35,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Run package builder tests
-        run: python -m unittest discover -s tests -p 'test_psd2json_package_builder.py' -v
+      - name: Run PSD2JSON package and exact-source provenance tests
+        run: |
+          python -m unittest discover -s tests -p 'test_psd2json_package_builder.py' -v
+          python -m unittest discover -s tests -p 'test_total_psd_source_header.py' -v
       - name: Download PSD2JSON export from public release
         if: github.event_name == 'workflow_dispatch' || github.event_name == 'release'
         env:
