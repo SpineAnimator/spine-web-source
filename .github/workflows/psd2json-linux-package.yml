@@ -6,13 +6,14 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: Public GitHub Release tag containing psd2json-export.zip
+        description: Public GitHub Release tag containing total.psd and the official v7.88 psd2json-export.zip
         required: true
         type: string
   pull_request:
     branches: [main]
     paths:
       - 'tools/build_psd2json_package.py'
+      - 'tools/verify_total_psd_source_header.py'
       - 'tests/test_psd2json_package_builder.py'
       - 'tests/test_total_psd_source_header.py'
       - '.github/workflows/psd2json-linux-package.yml'
@@ -39,7 +40,7 @@ jobs:
         run: |
           python -m unittest discover -s tests -p 'test_psd2json_package_builder.py' -v
           python -m unittest discover -s tests -p 'test_total_psd_source_header.py' -v
-      - name: Download PSD2JSON export from public release
+      - name: Download exact total.psd and official v7.88 PSD2JSON export from the same public release
         if: github.event_name == 'workflow_dispatch' || github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -48,12 +49,22 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p incoming
+          gh release download "$RELEASE_TAG" --pattern 'total.psd' --dir incoming
           gh release download "$RELEASE_TAG" --pattern 'psd2json-export.zip' --dir incoming
+          test -s incoming/total.psd
           test -s incoming/psd2json-export.zip
-      - name: Validate export and build ZIP
+      - name: Verify exact original PSD header and SHA-256
         if: github.event_name == 'workflow_dispatch' || github.event_name == 'release'
         run: |
-          python tools/build_psd2json_package.py incoming/psd2json-export.zip total_win_layers.zip
+          python tools/verify_total_psd_source_header.py incoming/total.psd incoming/source-manifest.json \
+            --expected-name total.psd --expected-canvas 1050x677
+      - name: Validate official PSD2JSON export against the original source and build ZIP
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'release'
+        run: |
+          set -euo pipefail
+          python tools/build_psd2json_package.py incoming/psd2json-export.zip total_win_layers.zip \
+            --expected-source-name total.psd --expected-canvas 1050x677 \
+            --source-manifest incoming/source-manifest.json
           test -s total_win_layers.zip
       - name: Upload validated package
         if: github.event_name == 'workflow_dispatch' || github.event_name == 'release'
