@@ -247,6 +247,9 @@ class PackageBuilderTests(unittest.TestCase):
                 self.assertEqual(manifest["sourceProvenance"]["sourceSha256"], "a" * 64)
                 self.assertEqual(manifest["sourceProvenance"]["canvas"],
                                  {"width": 1050, "height": 677})
+                self.assertEqual(manifest["sourceProvenance"]["exportBinding"],
+                                 "filename-and-canvas-only")
+                self.assertFalse(manifest["sourceProvenance"]["exportBytesBoundToSourceSha256"])
 
     def test_rejects_export_metadata_for_a_different_source_name(self):
         with tempfile.TemporaryDirectory() as directory:
