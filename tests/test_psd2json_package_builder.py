@@ -221,7 +221,7 @@ class PackageBuilderTests(unittest.TestCase):
                 self.assertIn("layers_manifest.json", archive.namelist())
 
 
-    def test_binds_official_export_to_exact_total_psd_source_receipt(self):
+    def test_records_source_receipt_without_overclaiming_export_byte_binding(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "input.zip"
             output = Path(directory) / "total_win_layers.zip"
@@ -241,6 +241,8 @@ class PackageBuilderTests(unittest.TestCase):
             )
             self.assertEqual(report["sourceFileName"], "total.psd")
             self.assertEqual(report["sourceSha256"], "a" * 64)
+            self.assertEqual(report["exportBinding"], "filename-and-canvas-only")
+            self.assertFalse(report["exportBytesBoundToSourceSha256"])
             with zipfile.ZipFile(output) as archive:
                 self.assertIn("source_manifest.json", archive.namelist())
                 manifest = json.loads(archive.read("layers_manifest.json"))
