@@ -406,6 +406,8 @@ def validate_and_build(source: Path, output: Path, expected_source_name: str | N
                 "colorMode": source_receipt["colorMode"],
                 "canvas": source_receipt["canvas"],
                 "headerOnly": True,
+                "exportBinding": "filename-and-canvas-only",
+                "exportBytesBoundToSourceSha256": False,
             }
         output.parent.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as result:
