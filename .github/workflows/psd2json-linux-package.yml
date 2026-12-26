@@ -1,4 +1,6 @@
 name: Build PSD2JSON package (Ubuntu)
+# The exact v7.88 JSX is a Photoshop-hosted exporter; Ubuntu only validates its JSON+PNG output.
+# Never substitute psd-tools, ag-psd, another exporter, or another PSD.
 
 on:
   release:
@@ -6,20 +8,24 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: Public GitHub Release tag containing psd2json-export.zip
+        description: Public GitHub Release tag containing total.psd and the official v7.88 psd2json-export.zip
         required: true
         type: string
   pull_request:
     branches: [main]
     paths:
       - 'tools/build_psd2json_package.py'
+      - 'tools/verify_total_psd_source_header.py'
       - 'tests/test_psd2json_package_builder.py'
+      - 'tests/test_total_psd_source_header.py'
       - '.github/workflows/psd2json-linux-package.yml'
   push:
     branches: [main]
     paths:
       - 'tools/build_psd2json_package.py'
+      - 'tools/verify_total_psd_source_header.py'
       - 'tests/test_psd2json_package_builder.py'
+      - 'tests/test_total_psd_source_header.py'
       - '.github/workflows/psd2json-linux-package.yml'
 
 permissions:
@@ -34,9 +40,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Run package builder tests
-        run: python -m unittest discover -s tests -p 'test_psd2json_package_builder.py' -v
-      - name: Download PSD2JSON export from public release
+      - name: Run PSD2JSON package and exact-source provenance tests
+        run: |
+          python -m unittest discover -s tests -p 'test_psd2json_package_builder.py' -v
+          python -m unittest discover -s tests -p 'test_total_psd_source_header.py' -v
+      - name: Download exact total.psd and official v7.88 PSD2JSON export from the same public release
         if: github.event_name == 'workflow_dispatch' || github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -45,12 +53,22 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p incoming
+          gh release download "$RELEASE_TAG" --pattern 'total.psd' --dir incoming
           gh release download "$RELEASE_TAG" --pattern 'psd2json-export.zip' --dir incoming
+          test -s incoming/total.psd
           test -s incoming/psd2json-export.zip
-      - name: Validate export and build ZIP
+      - name: Verify exact original PSD header and SHA-256
         if: github.event_name == 'workflow_dispatch' || github.event_name == 'release'
         run: |
-          python tools/build_psd2json_package.py incoming/psd2json-export.zip total_win_layers.zip
+          python tools/verify_total_psd_source_header.py incoming/total.psd incoming/source-manifest.json \
+            --expected-name total.psd --expected-canvas 1050x677
+      - name: Validate official PSD2JSON export against the original source and build ZIP
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'release'
+        run: |
+          set -euo pipefail
+          python tools/build_psd2json_package.py incoming/psd2json-export.zip total_win_layers.zip \
+            --expected-source-name total.psd --expected-canvas 1050x677 \
+            --source-manifest incoming/source-manifest.json
           test -s total_win_layers.zip
       - name: Upload validated package
         if: github.event_name == 'workflow_dispatch' || github.event_name == 'release'
@@ -60,3 +78,26 @@ jobs:
           path: total_win_layers.zip
           if-no-files-found: error
           retention-days: 14
+
+  publish-release:
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'release'
+    needs: validate-and-package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: write
+    steps:
+      - name: Download validated package artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: total-win-psd2json-package
+          path: .
+      - name: Publish total_win_layers.zip to the same public release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          test -s total_win_layers.zip
+          gh release upload "$RELEASE_TAG" total_win_layers.zip --clobber
