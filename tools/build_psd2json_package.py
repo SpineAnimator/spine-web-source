@@ -422,6 +422,8 @@ def validate_and_build(source: Path, output: Path, expected_source_name: str | N
         if source_receipt is not None:
             report["sourceFileName"] = source_receipt["sourceFileName"]
             report["sourceSha256"] = source_receipt["sha256"]
+            report["exportBinding"] = "filename-and-canvas-only"
+            report["exportBytesBoundToSourceSha256"] = False
         return report
 
 
