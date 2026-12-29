@@ -19,6 +19,7 @@ on:
       - 'tests/animation-coverage.test.cjs'
       - 'tests/source-composition.test.cjs'
       - 'tests/layer-effects.test.cjs'
+      - 'tests/video-preview-flow.test.cjs'
       - '.github/workflows/planner-async-contract.yml'
   pull_request:
     branches: [main]
@@ -33,6 +34,7 @@ on:
       - 'tests/animation-coverage.test.cjs'
       - 'tests/source-composition.test.cjs'
       - 'tests/layer-effects.test.cjs'
+      - 'tests/video-preview-flow.test.cjs'
       - '.github/workflows/planner-async-contract.yml'
 
 permissions:
@@ -47,5 +49,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Run async planner and PSD layer-effect tests
-        run: node --test tests/planner-client.test.cjs tests/animation-coverage.test.cjs tests/source-composition.test.cjs tests/layer-effects.test.cjs
+      - name: Run async planner, video preview and PSD layer-effect tests
+        run: node --test tests/planner-client.test.cjs tests/animation-coverage.test.cjs tests/source-composition.test.cjs tests/layer-effects.test.cjs tests/video-preview-flow.test.cjs
